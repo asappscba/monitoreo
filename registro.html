@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Registro de choferes</title>
+<meta name="theme-color" content="#0f1b2d">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-apple-180.png">
+<style>
+:root{
+  --fondo:#0f1b2d;
+  --tarjeta:#16263d;
+  --texto:#ffffff;
+  --acento:#22c55e;
+  --error:#f87171;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto);min-height:100vh}
+main{max-width:480px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;line-height:1.2;margin:0 0 4px}
+.sub{margin:0 0 20px;opacity:.75;font-size:14px}
+.tarjeta{background:var(--tarjeta);border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+label:first-of-type{margin-top:0}
+label.check{display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px}
+label.check input{width:20px;min-height:20px;height:20px}
+input{font:inherit;width:100%;min-height:44px;padding:8px 12px;border:1px solid rgba(255,255,255,.25);border-radius:10px;background:#0b1524;color:var(--texto)}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.ayuda{font-size:13px;opacity:.7;margin:4px 0 0}
+button,.boton{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:600;min-height:44px;padding:10px 18px;border:0;border-radius:10px;background:var(--acento);color:#06240f;cursor:pointer;text-decoration:none;margin-top:14px}
+button.secundario,.boton.secundario{background:transparent;color:var(--texto);border:1px solid rgba(255,255,255,.35)}
+button:disabled{opacity:.6;cursor:wait}
+.fila{display:flex;flex-wrap:wrap;gap:8px}
+.fila button,.fila .boton{flex:1 1 140px}
+.msg{min-height:1.5em;margin:8px 0 0;font-size:14px;color:var(--error)}
+a{color:var(--acento)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+
+  <section id="vistaCargando">
+    <h1>Registro de choferes</h1>
+    <p class="sub">Cargando…</p>
+  </section>
+
+  <section id="vistaSinConfig" hidden>
+    <h1>No disponible</h1>
+    <div class="tarjeta"><p id="textoSinConfig">El registro no está disponible en este momento.</p></div>
+  </section>
+
+  <!-- Ya hay una cuenta abierta en este celular -->
+  <section id="vistaYaAdentro" hidden>
+    <h1>Ya tenés una cuenta abierta</h1>
+    <p class="sub" id="cuentaAbierta"></p>
+    <div class="tarjeta">
+      <p>En este celular ya está abierta una cuenta. Podés ir al panel o salir para registrar otra.</p>
+      <div class="fila">
+        <a class="boton" href="chofer.html">Ir al panel</a>
+        <button id="btnOtra" type="button" class="secundario">Salir y registrar otra</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Formulario -->
+  <section id="vistaForm" hidden>
+    <h1>Registro de choferes</h1>
+    <p class="sub">Completá tus datos. Tu cuenta queda pendiente hasta que el administrador la autorice.</p>
+    <form id="formRegistro" class="tarjeta" novalidate>
+      <label for="nombre">Nombre y apellido</label>
+      <input id="nombre" type="text" maxlength="60" autocomplete="name" required>
+
+      <label for="celular">Celular</label>
+      <input id="celular" type="tel" inputmode="tel" maxlength="25" autocomplete="tel" placeholder="351 1234567" required>
+      <p class="ayuda">Con característica, sin el 0 ni el 15. Ejemplo: 351 1234567</p>
+
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required>
+
+      <label for="clave">Contraseña</label>
+      <input id="clave" type="password" minlength="8" autocomplete="new-password" required>
+      <p class="ayuda">Mínimo 8 letras o números. La vas a usar para entrar al panel.</p>
+      <label class="check"><input id="verClave" type="checkbox"> Mostrar contraseña</label>
+
+      <button id="btnRegistrar" type="submit">Registrarme</button>
+      <p id="msg" class="msg" role="status"></p>
+    </form>
+    <p class="ayuda">¿Ya tenés cuenta? <a href="chofer.html">Entrá al panel</a></p>
+  </section>
+
+  <!-- Listo -->
+  <section id="vistaListo" hidden>
+    <h1>¡Listo, ya te registraste!</h1>
+    <div class="tarjeta">
+      <p id="textoListo">Tu cuenta quedó <strong>pendiente</strong>. Cuando el administrador la autorice, entrá al panel con tu email y contraseña para ver tu QR.</p>
+      <a class="boton" href="chofer.html">Ir al panel</a>
+    </div>
+  </section>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const CONFIG = window.CONFIG || {};
+  let sb = null;
+
+  function mostrar(cual) {
+    for (const v of ["vistaCargando", "vistaSinConfig", "vistaYaAdentro", "vistaForm", "vistaListo"]) $(v).hidden = v !== cual;
+  }
+
+  function enCastellano(error) {
+    const m = String((error && error.message) || error || "");
+    if (/already registered|already been registered|already exists/i.test(m)) return "Ese email ya está registrado. Si es tuyo, entrá desde el panel.";
+    if (/signups? not allowed|signup is disabled/i.test(m)) return "Por ahora no se aceptan registros nuevos. Avisale al administrador.";
+    if (/password should be at least|weak password/i.test(m)) return "La contraseña es muy corta o muy fácil.";
+    if (/invalid.*email|email.*invalid/i.test(m)) return "Ese email no parece válido. Revisalo.";
+    if (/rate limit|too many/i.test(m)) return "Hubo muchos intentos seguidos. Esperá unos minutos y probá de nuevo.";
+    if (/failed to fetch|network/i.test(m)) return "No hay conexión. Revisá internet y probá de nuevo.";
+    return "Algo falló: " + m;
+  }
+
+  function revisarDatos(nombre, celular, email, clave) {
+    if (nombre.length < 3) return "Escribí tu nombre y apellido.";
+    const digitos = celular.replace(/\D/g, "");
+    if (!/^[0-9 +()\-]+$/.test(celular) || digitos.length < 8 || digitos.length > 15) return "Revisá el celular: solo números, por ejemplo 351 1234567.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Ese email no parece válido. Revisalo.";
+    if (clave.length < 8) return "La contraseña tiene que tener mínimo 8 letras o números.";
+    return "";
+  }
+
+  async function arrancar() {
+    const url = CONFIG.SUPABASE_URL || "", clave = CONFIG.SUPABASE_KEY || "";
+    if (!url.startsWith("https://") || !clave || clave.includes("PEGAR")) { mostrar("vistaSinConfig"); return; }
+    if (!window.supabase) {
+      $("textoSinConfig").textContent = "No se pudo cargar la conexión. Revisá internet y recargá la página.";
+      mostrar("vistaSinConfig");
+      return;
+    }
+    sb = window.supabase.createClient(url, clave);
+    const { data } = await sb.auth.getSession();
+    if (data && data.session) {
+      $("cuentaAbierta").textContent = data.session.user.email || "";
+      mostrar("vistaYaAdentro");
+    } else {
+      mostrar("vistaForm");
+    }
+  }
+
+  $("btnOtra").addEventListener("click", async () => {
+    await sb.auth.signOut();
+    mostrar("vistaForm");
+  });
+
+  $("verClave").addEventListener("change", () => {
+    $("clave").type = $("verClave").checked ? "text" : "password";
+  });
+
+  $("formRegistro").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nombre = $("nombre").value.trim().replace(/\s+/g, " ").slice(0, 60);
+    const celular = $("celular").value.trim().slice(0, 25);
+    const email = $("email").value.trim().toLowerCase();
+    const clave = $("clave").value;
+    const problema = revisarDatos(nombre, celular, email, clave);
+    if (problema) { $("msg").textContent = problema; return; }
+
+    $("msg").textContent = "";
+    $("btnRegistrar").disabled = true;
+    const { data, error } = await sb.auth.signUp({
+      email,
+      password: clave,
+      options: { data: { nombre, celular } }
+    });
+    $("btnRegistrar").disabled = false;
+    if (error) { $("msg").textContent = enCastellano(error); return; }
+
+    // Si Supabase pide confirmar el email, no hay sesión todavía
+    if (!data || !data.session) {
+      $("textoListo").textContent = "Te mandamos un email para confirmar la cuenta. Después, cuando el administrador te autorice, entrá al panel.";
+    }
+    $("clave").value = "";
+    mostrar("vistaListo");
+  });
+
+  arrancar().catch((err) => {
+    $("textoSinConfig").textContent = enCastellano(err);
+    mostrar("vistaSinConfig");
+  });
+}
+</script>
+</body>
+</html>

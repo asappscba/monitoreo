@@ -93,6 +93,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <button id="reintentar" type="button">Intentar de nuevo</button>
 </div>
 
+<!-- 3b) Si el chofer de este QR no está autorizado o fue dado de baja -->
+<div id="vistaInactivo" class="aviso" hidden>
+  <div class="icono" aria-hidden="true">!</div>
+  <h2>Monitoreo no disponible</h2>
+  <p>Este código no está activo en este momento.</p>
+</div>
+
 <!-- 4) La hoja con el QR para imprimir (se abre agregando #qr a la dirección) -->
 <div id="vistaQR" hidden>
   <h2>Vehículo con monitoreo satelital</h2>
@@ -115,6 +122,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   const CONFIG = window.CONFIG || {};
   const MINUTOS_POR_DEFECTO = Number(CONFIG.MINUTOS_POR_DEFECTO) || 60;
   let MINUTOS_DE_VIAJE = MINUTOS_POR_DEFECTO;
+  let CHOFER_INACTIVO = false;   // true si la base dice que este chofer no está autorizado
 
   // ¿De qué chofer es este QR? Viene en la dirección: ...?c=<código del chofer>
   const parametro = new URLSearchParams(location.search).get("c") || "";
@@ -127,7 +135,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 
   // Muestra una sola de las 4 pantallas
   function mostrar(cual) {
-    for (const v of ["vistaMapa", "vistaFin", "vistaPermiso", "vistaQR"]) $(v).hidden = v !== cual;
+    for (const v of ["vistaMapa", "vistaFin", "vistaPermiso", "vistaInactivo", "vistaQR"]) $(v).hidden = v !== cual;
   }
 
   // Guardar y leer la hora del primer escaneo (en el teléfono del pasajero, nunca se manda a ningún lado)
@@ -171,7 +179,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       mapa.panTo([lat, lng]);
     }
     $("coords").textContent = "Lat " + lat.toFixed(5) + " · Long " + lng.toFixed(5);
-    $("hora").textContent = "Actualizado " + new Date().toLocaleTimeString("es-AR");
+    $("hora").textContent = "Actualizado " + new Date().toLocaleTimeString("es-AR", { hourCycle: "h23" });
   }
 
   function errorUbicacion(err) {
@@ -207,7 +215,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       const espera = new Promise((listo) => setTimeout(() => listo({ data: null }), 5000));
       const { data } = await Promise.race([pedido, espera]);
       const n = Number(data);
-      if (Number.isInteger(n) && n >= 1 && n <= 600) MINUTOS_DE_VIAJE = n;
+      if (data === 0) CHOFER_INACTIVO = true;              // 0 = chofer pendiente, dado de baja o inexistente
+      else if (Number.isInteger(n) && n >= 1 && n <= 600) MINUTOS_DE_VIAJE = n;
     } catch (e) { /* sin conexión: seguimos con los minutos por defecto */ }
   }
 
@@ -237,6 +246,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       history.replaceState(null, "", location.pathname + location.search);
     }
     if (mapa) { mapa.remove(); mapa = null; }
+    if (CHOFER_INACTIVO) { mostrar("vistaInactivo"); return; }
     empezarMapa();
   }
 

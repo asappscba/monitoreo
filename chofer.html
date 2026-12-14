@@ -41,6 +41,16 @@ button:disabled{opacity:.6;cursor:wait}
 #codigo{background:#fff;border-radius:10px;padding:12px;width:min(100%,280px);margin:0 auto}
 #codigo svg{width:100%;height:auto;display:block}
 #direccion{display:block;font-size:12px;opacity:.7;word-break:break-all;margin-top:8px;text-align:center}
+.lista{list-style:none;margin:0;padding:0}
+.lista li{border-top:1px solid rgba(255,255,255,.12);padding:12px 0}
+.lista li:first-child{border-top:0;padding-top:4px}
+.lista .quien{font-weight:600}
+.lista .dato{font-size:14px;opacity:.8;word-break:break-all}
+.lista .dato a{color:var(--texto)}
+.lista button{margin-top:8px;min-height:40px;padding:8px 14px}
+.vacio{font-size:14px;opacity:.7;margin:0}
+.contador{display:inline-block;min-width:24px;padding:0 7px;border-radius:12px;background:var(--acento);color:#06240f;font-size:13px;text-align:center;margin-left:6px}
+#linkRegistro{display:block;font-size:13px;opacity:.8;word-break:break-all;margin-top:4px}
 [hidden]{display:none!important}
 
 /* Hoja que sale en la impresora: solo el QR grande */
@@ -85,6 +95,21 @@ button:disabled{opacity:.6;cursor:wait}
       <button id="btnEntrar" type="submit">Entrar</button>
       <p id="msgLogin" class="msg mal" role="status"></p>
     </form>
+    <p class="ayuda">¿Todavía no tenés cuenta? <a href="registro.html" style="color:var(--acento)">Registrate acá</a></p>
+  </section>
+
+  <!-- 1b) Cuenta pendiente o dada de baja -->
+  <section id="vistaEspera" hidden>
+    <h1 id="tituloEspera">Tu cuenta está pendiente</h1>
+    <p class="sub" id="cuentaEspera"></p>
+    <div class="tarjeta">
+      <p id="textoEspera">Ya te registraste. Falta que el administrador autorice tu cuenta. Cuando lo haga, vas a ver acá tu QR.</p>
+      <div class="fila">
+        <button id="btnRevisar" type="button">Revisar de nuevo</button>
+        <button id="btnSalir2" type="button" class="secundario">Salir</button>
+      </div>
+      <p id="msgEspera" class="msg" role="status"></p>
+    </div>
   </section>
 
   <!-- 2) Panel -->
@@ -97,9 +122,11 @@ button:disabled{opacity:.6;cursor:wait}
       <label for="minutos">Minutos del QR</label>
       <input id="minutos" type="number" inputmode="numeric" min="1" max="600" step="1" required>
       <p class="ayuda">Cuánto tiempo puede ver el mapa cada pasajero desde que escanea. Entre 1 y 600.</p>
-      <label for="nombre">Tu nombre (opcional)</label>
+      <label for="nombre">Tu nombre</label>
       <input id="nombre" type="text" maxlength="60" autocomplete="name">
-      <p class="ayuda">Solo lo ves vos. El pasajero no lo ve.</p>
+      <label for="celular">Tu celular</label>
+      <input id="celular" type="tel" inputmode="tel" maxlength="25" autocomplete="tel">
+      <p class="ayuda">Nombre y celular los ven vos y el administrador. El pasajero no los ve.</p>
       <button id="btnGuardar" type="submit">Guardar</button>
       <p id="msgConfig" class="msg" role="status"></p>
     </form>
@@ -114,6 +141,28 @@ button:disabled{opacity:.6;cursor:wait}
       </div>
       <p class="ayuda">"Probar" abre la página del pasajero. Para que te vuelva a contar el tiempo desde cero, agregale #reiniciar al final de la dirección.</p>
     </div>
+
+    <!-- Consola: solo aparece si sos el administrador (la base de datos lo controla) -->
+    <section id="consola" class="tarjeta" hidden>
+      <h2>Consola de choferes</h2>
+
+      <p class="ayuda" style="margin-top:0">Link para que se registren:</p>
+      <small id="linkRegistro"></small>
+      <div class="fila">
+        <button id="btnCompartir" type="button">Compartir link</button>
+        <button id="btnActualizar" type="button" class="secundario">Actualizar lista</button>
+      </div>
+      <p id="msgConsola" class="msg" role="status"></p>
+
+      <h2 style="margin-top:14px">Pendientes <span id="nPendientes" class="contador">0</span></h2>
+      <ul id="listaPendientes" class="lista"></ul>
+
+      <h2 style="margin-top:14px">Activos</h2>
+      <ul id="listaActivos" class="lista"></ul>
+
+      <h2 style="margin-top:14px">Dados de baja</h2>
+      <ul id="listaBaja" class="lista"></ul>
+    </section>
 
     <form id="formClave" class="tarjeta">
       <h2>Cambiar contraseña</h2>
@@ -153,7 +202,7 @@ button:disabled{opacity:.6;cursor:wait}
   let sb = null, usuario = null;
 
   function mostrar(cual) {
-    for (const v of ["vistaCargando", "vistaSinConfig", "vistaLogin", "vistaPanel"]) $(v).hidden = v !== cual;
+    for (const v of ["vistaCargando", "vistaSinConfig", "vistaLogin", "vistaEspera", "vistaPanel"]) $(v).hidden = v !== cual;
   }
 
   function mensaje(id, texto, bien) {
@@ -170,6 +219,8 @@ button:disabled{opacity:.6;cursor:wait}
     if (/password should be at least|weak password/i.test(m)) return "La contraseña es muy corta o muy fácil.";
     if (/different from the old password/i.test(m)) return "La contraseña nueva tiene que ser distinta de la anterior.";
     if (/failed to fetch|network/i.test(m)) return "No hay conexión. Revisá internet y probá de nuevo.";
+    if (/solo el administrador/i.test(m)) return "Esto lo puede hacer solo el administrador.";
+    if (/darte de baja a vos/i.test(m)) return "No te podés dar de baja a vos mismo.";
     return "Algo falló: " + m;
   }
 
@@ -190,9 +241,34 @@ button:disabled{opacity:.6;cursor:wait}
   async function abrirPanel(user) {
     usuario = user;
     $("cuenta").textContent = user.email || "";
-    $("saludo").textContent = "Hola";
-    $("minutos").value = Number(CONFIG.MINUTOS_POR_DEFECTO) || 60;
-    $("nombre").value = "";
+    $("cuentaEspera").textContent = user.email || "";
+    mensaje("msgEspera", "", true);
+
+    // Primero vemos si la cuenta está autorizada
+    const { data, error } = await sb.from("choferes").select("nombre, celular, minutos, estado").eq("id", user.id).maybeSingle();
+    if (error) {
+      $("tituloEspera").textContent = "No se pudo cargar tu cuenta";
+      $("textoEspera").textContent = enCastellano(error);
+      mostrar("vistaEspera");
+      return;
+    }
+    const estado = data ? data.estado : "pendiente";
+    if (estado !== "activo") {
+      if (estado === "baja") {
+        $("tituloEspera").textContent = "Tu cuenta no está habilitada";
+        $("textoEspera").textContent = "El administrador dio de baja esta cuenta. Si creés que es un error, hablá con él.";
+      } else {
+        $("tituloEspera").textContent = "Tu cuenta está pendiente";
+        $("textoEspera").textContent = "Ya te registraste. Falta que el administrador autorice tu cuenta. Cuando lo haga, vas a ver acá tu QR.";
+      }
+      mostrar("vistaEspera");
+      return;
+    }
+
+    $("minutos").value = data.minutos;
+    $("nombre").value = data.nombre || "";
+    $("celular").value = data.celular || "";
+    $("saludo").textContent = data.nombre ? "Hola, " + data.nombre : "Hola";
     mensaje("msgConfig", "", true);
 
     const dir = direccionPasajero();
@@ -202,14 +278,119 @@ button:disabled{opacity:.6;cursor:wait}
     dibujarQR($("hojaCodigo"), dir);
     mostrar("vistaPanel");
 
-    const { data, error } = await sb.from("choferes").select("nombre, minutos").eq("id", user.id).maybeSingle();
-    if (error) { mensaje("msgConfig", enCastellano(error), false); return; }
-    if (data) {
-      $("minutos").value = data.minutos;
-      $("nombre").value = data.nombre || "";
-      if (data.nombre) $("saludo").textContent = "Hola, " + data.nombre;
-    }
+    // ¿Sos el administrador? (lo decide la base de datos, no esta página)
+    const r = await sb.rpc("es_admin");
+    $("consola").hidden = !(r && r.data === true);
+    if (r && r.data === true) cargarConsola();
   }
+
+  // ---------- Consola del administrador ----------
+  function linkRegistro() {
+    return location.origin + location.pathname.replace(/[^/]*$/, "") + "registro.html";
+  }
+
+  function fecha(texto) {
+    const d = new Date(texto);
+    if (isNaN(d)) return "";
+    return d.toLocaleDateString("es-AR") + " " + d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  }
+
+  function filaChofer(c, botones) {
+    const li = document.createElement("li");
+    const quien = document.createElement("div");
+    quien.className = "quien";
+    quien.textContent = c.nombre || "(sin nombre)";
+    li.appendChild(quien);
+
+    if (c.celular) {
+      const d = document.createElement("div");
+      d.className = "dato";
+      const a = document.createElement("a");
+      a.href = "tel:" + c.celular.replace(/[^0-9+]/g, "");
+      a.textContent = "📞 " + c.celular;
+      d.appendChild(a);
+      li.appendChild(d);
+    }
+    const em = document.createElement("div");
+    em.className = "dato";
+    em.textContent = (c.email || "") + (c.creado ? " · se registró el " + fecha(c.creado) : "");
+    li.appendChild(em);
+
+    const fila = document.createElement("div");
+    fila.className = "fila";
+    for (const b of botones) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = b.texto;
+      if (b.secundario) btn.className = "secundario";
+      btn.addEventListener("click", () => cambiarEstado(c, b.estado, btn));
+      fila.appendChild(btn);
+    }
+    if (botones.length) li.appendChild(fila);
+    return li;
+  }
+
+  function llenar(lista, choferes, botones, textoVacio) {
+    lista.replaceChildren();
+    if (!choferes.length) {
+      const li = document.createElement("li");
+      li.className = "vacio";
+      li.textContent = textoVacio;
+      lista.appendChild(li);
+      return;
+    }
+    for (const c of choferes) lista.appendChild(filaChofer(c, c.id === usuario.id ? [] : botones));
+  }
+
+  async function cargarConsola() {
+    $("linkRegistro").textContent = linkRegistro();
+    mensaje("msgConsola", "Cargando…", true);
+    const { data, error } = await sb.rpc("admin_lista");
+    if (error) { mensaje("msgConsola", enCastellano(error), false); return; }
+    const todos = Array.isArray(data) ? data : [];
+    const pend = todos.filter((c) => c.estado === "pendiente");
+    $("nPendientes").textContent = String(pend.length);
+    llenar($("listaPendientes"), pend,
+      [{ texto: "Autorizar", estado: "activo" }, { texto: "Rechazar", estado: "baja", secundario: true }],
+      "No hay nadie esperando.");
+    llenar($("listaActivos"), todos.filter((c) => c.estado === "activo"),
+      [{ texto: "Dar de baja", estado: "baja", secundario: true }],
+      "Todavía no hay choferes activos.");
+    llenar($("listaBaja"), todos.filter((c) => c.estado === "baja"),
+      [{ texto: "Volver a autorizar", estado: "activo", secundario: true }],
+      "No hay nadie dado de baja.");
+    mensaje("msgConsola", "", true);
+  }
+
+  async function cambiarEstado(c, estado, btn) {
+    const nombre = c.nombre || c.email || "este chofer";
+    if (estado === "baja" && !confirm("¿Seguro que querés dar de baja a " + nombre + "? Su QR deja de funcionar.")) return;
+    btn.disabled = true;
+    const { error } = await sb.rpc("admin_cambiar_estado", { p_id: c.id, p_estado: estado });
+    btn.disabled = false;
+    if (error) { mensaje("msgConsola", enCastellano(error), false); return; }
+    await cargarConsola();
+    mensaje("msgConsola", estado === "activo" ? nombre + " ya está autorizado." : nombre + " quedó dado de baja.", true);
+  }
+
+  $("btnActualizar").addEventListener("click", cargarConsola);
+  $("btnCompartir").addEventListener("click", async () => {
+    const link = linkRegistro();
+    const texto = "Registrate acá para tener tu QR de monitoreo:";
+    if (navigator.share) {
+      try { await navigator.share({ title: "Registro de choferes", text: texto, url: link }); } catch (e) {}
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      mensaje("msgConsola", "Link copiado. Pegalo en WhatsApp.", true);
+    } catch (e) {
+      mensaje("msgConsola", "Copiá el link de arriba y mandalo por WhatsApp.", true);
+    }
+  });
+
+  $("btnRevisar").addEventListener("click", () => { if (usuario) abrirPanel(usuario); });
+  $("btnSalir2").addEventListener("click", () => sb.auth.signOut());
 
   async function arrancar() {
     const url = CONFIG.SUPABASE_URL || "", clave = CONFIG.SUPABASE_KEY || "";
@@ -255,10 +436,12 @@ button:disabled{opacity:.6;cursor:wait}
       return;
     }
     const nombre = $("nombre").value.trim().slice(0, 60);
+    const celular = $("celular").value.trim().slice(0, 25);
     $("btnGuardar").disabled = true;
-    const { error } = await sb.from("choferes").upsert({ id: usuario.id, nombre, minutos });
+    const { data, error } = await sb.from("choferes").update({ nombre, celular, minutos }).eq("id", usuario.id).select("id");
     $("btnGuardar").disabled = false;
     if (error) { mensaje("msgConfig", enCastellano(error), false); return; }
+    if (!data || !data.length) { mensaje("msgConfig", "No se guardó: tu cuenta no está autorizada.", false); return; }
     $("saludo").textContent = nombre ? "Hola, " + nombre : "Hola";
     mensaje("msgConfig", "Guardado. Los pasajeros que escaneen desde ahora tienen " + minutos + " minutos.", true);
   });
