@@ -25,7 +25,7 @@ header{padding:14px 16px;display:flex;align-items:center;gap:12px}
 @media (prefers-reduced-motion:reduce){.punto{animation:none}}
 h1{font-size:19px;line-height:1.2;margin:0}
 header p{margin:2px 0 0;font-size:13px;opacity:.8}
-#mapa{height:calc(100vh - 140px);height:calc(100dvh - 140px);min-height:300px;background:#dfe6ee}
+#mapa{height:calc(100vh - 250px);height:calc(100dvh - 250px);min-height:260px;background:#dfe6ee}
 .datos{padding:10px 16px;font-size:13px;display:flex;flex-wrap:wrap;gap:4px 18px;opacity:.9}
 .aviso{max-width:480px;margin:0 auto;padding:48px 24px;text-align:center}
 .aviso h2{font-size:24px;line-height:1.2;margin:16px 0 8px}
@@ -34,6 +34,14 @@ header p{margin:2px 0 0;font-size:13px;opacity:.8}
 button{font:inherit;font-weight:600;min-height:44px;padding:10px 20px;border:0;border-radius:10px;background:var(--acento);color:#06240f;cursor:pointer}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 [hidden]{display:none!important}
+
+/* Botones de la central (siempre deshabilitados para el pasajero) */
+.controles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 12px 4px}
+.control{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:64px;padding:8px 4px;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:rgba(255,255,255,.06);color:var(--texto);font-size:11px;font-weight:700;letter-spacing:.3px;opacity:.45;cursor:not-allowed;position:relative}
+.control span.ico{font-size:22px;line-height:1}
+.control .candado{position:absolute;top:3px;right:5px;font-size:11px}
+.nota{margin:0;padding:2px 16px 0;font-size:12px;opacity:.7;text-align:center}
+
 
 /* Hoja del QR para imprimir */
 #vistaQR{background:#fff;color:#111;min-height:100%;padding:32px 16px;text-align:center}
@@ -57,6 +65,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     </div>
   </header>
   <div id="mapa" role="img" aria-label="Mapa con la posición del vehículo"></div>
+  <div class="controles" aria-label="Controles de la central de monitoreo">
+    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">⚠️</span>ALERTA</button>
+    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">🎧</span>ESCUCHAR</button>
+    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">⛔</span>PARAR MOTOR</button>
+    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">🆘</span>SOS</button>
+  </div>
+  <p class="nota">Funciones habilitadas solo para la central de monitoreo</p>
   <div class="datos">
     <span id="coords">Buscando señal…</span>
     <span id="hora"></span>
