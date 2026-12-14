@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitoreo satelital</title>
+<meta name="description" content="Vehículo con monitoreo satelital activo.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* ============================================================
+   CONFIGURACIÓN: lo que más vas a querer cambiar está acá.
+   ============================================================ */
+:root{
+  --fondo:#0f1b2d;      /* azul oscuro de la barra de arriba   */
+  --texto:#ffffff;      /* color de las letras de la barra     */
+  --acento:#22c55e;     /* verde del punto "activo"            */
+  --alerta:#f59e0b;     /* naranja de los avisos               */
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto)}
+header{padding:14px 16px;display:flex;align-items:center;gap:12px}
+.punto{width:14px;height:14px;border-radius:50%;background:var(--acento);flex:none;box-shadow:0 0 0 0 rgba(34,197,94,.7);animation:latido 1.6s infinite}
+@keyframes latido{70%{box-shadow:0 0 0 12px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+@media (prefers-reduced-motion:reduce){.punto{animation:none}}
+h1{font-size:19px;line-height:1.2;margin:0}
+header p{margin:2px 0 0;font-size:13px;opacity:.8}
+#mapa{height:calc(100vh - 250px);height:calc(100dvh - 250px);min-height:260px;background:#dfe6ee}
+.datos{padding:10px 16px;font-size:13px;display:flex;flex-wrap:wrap;gap:4px 18px;opacity:.9}
+.aviso{max-width:480px;margin:0 auto;padding:48px 24px;text-align:center}
+.aviso h2{font-size:24px;line-height:1.2;margin:16px 0 8px}
+.aviso p{opacity:.85}
+.icono{width:64px;height:64px;border-radius:50%;margin:0 auto;display:grid;place-items:center;font-size:32px;font-weight:700;background:var(--alerta);color:var(--fondo)}
+button{font:inherit;font-weight:600;min-height:44px;padding:10px 20px;border:0;border-radius:10px;background:var(--acento);color:#06240f;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+
+/* Botones de la central (siempre deshabilitados para el pasajero) */
+.controles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 12px 4px}
+.control{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:64px;padding:8px 4px;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:rgba(255,255,255,.06);color:var(--texto);font-size:11px;font-weight:700;letter-spacing:.3px;opacity:.45;cursor:not-allowed;position:relative}
+.control span.ico{font-size:22px;line-height:1}
+.control .candado{position:absolute;top:3px;right:5px;font-size:11px}
+.nota{margin:0;padding:2px 16px 0;font-size:12px;opacity:.7;text-align:center}
+
+
+/* Hoja del QR para imprimir */
+#vistaQR{background:#fff;color:#111;min-height:100%;padding:32px 16px;text-align:center}
+#vistaQR h2{font-size:28px;line-height:1.15;margin:0 0 6px}
+#vistaQR p{margin:0 0 20px;font-size:17px}
+#codigo{width:min(80vw,360px);margin:0 auto 16px}
+#codigo svg{width:100%;height:auto;display:block}
+#vistaQR small{display:block;color:#555;margin-bottom:20px;word-break:break-all}
+@media print{#vistaQR button,#vistaQR small{display:none}#vistaQR{padding:0}}
+</style>
+</head>
+<body>
+
+<!-- 1) Lo que ve el pasajero durante el viaje -->
+<div id="vistaMapa" hidden>
+  <header>
+    <span class="punto" aria-hidden="true"></span>
+    <div>
+      <h1>Vehículo con monitoreo satelital activo</h1>
+      <p>Posición de la unidad transmitida en tiempo real</p>
+    </div>
+  </header>
+  <div id="mapa" role="img" aria-label="Mapa con la posición del vehículo"></div>
+  <div class="controles" aria-label="Controles de la central de monitoreo">
+    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">⚠️</span>ALERTA</button>
+    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">🎧</span>ESCUCHAR</button>
+    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">⛔</span>PARAR MOTOR</button>
+    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">🆘</span>SOS</button>
+  </div>
+  <p class="nota">Funciones habilitadas solo para la central de monitoreo</p>
+  <div class="datos">
+    <span id="coords">Buscando señal…</span>
+    <span id="hora"></span>
+  </div>
+</div>
+
+<!-- 2) Lo que ve si vuelve a abrir el QR después del viaje -->
+<div id="vistaFin" class="aviso" hidden>
+  <div class="icono" aria-hidden="true">!</div>
+  <h2>Tu viaje ya terminó</h2>
+  <p>No podés ver la ubicación del vehículo.</p>
+</div>
+
+<!-- 3) Lo que ve si no da permiso de ubicación -->
+<div id="vistaPermiso" class="aviso" hidden>
+  <div class="icono" aria-hidden="true">?</div>
+  <h2>Necesitamos tu permiso para mostrar el mapa</h2>
+  <p id="textoPermiso">Para ver el seguimiento del vehículo, tocá "Permitir" cuando el teléfono te pregunte por la ubicación.</p>
+  <button id="reintentar" type="button">Intentar de nuevo</button>
+</div>
+
+<!-- 4) La hoja con el QR para imprimir (se abre agregando #qr a la dirección) -->
+<div id="vistaQR" hidden>
+  <h2>Vehículo con monitoreo satelital</h2>
+  <p>Escaneá el código y seguí el recorrido en tiempo real</p>
+  <div id="codigo"></div>
+  <small id="direccion"></small>
+  <button id="imprimir" type="button">Imprimir</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+{
+  // ==========================================================
+  // Los minutos ya no se cambian acá: cada chofer los elige en
+  // su panel (chofer.html). Los datos de Supabase van en config.js
+  // ==========================================================
+  const CONFIG = window.CONFIG || {};
+  const MINUTOS_POR_DEFECTO = Number(CONFIG.MINUTOS_POR_DEFECTO) || 60;
+  let MINUTOS_DE_VIAJE = MINUTOS_POR_DEFECTO;
+
+  // ¿De qué chofer es este QR? Viene en la dirección: ...?c=<código del chofer>
+  const parametro = new URLSearchParams(location.search).get("c") || "";
+  const CHOFER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parametro) ? parametro.toLowerCase() : "";
+
+  // Nombre con que se guarda la hora en el teléfono del pasajero (uno por chofer)
+  const CLAVE = CHOFER ? "inicioViaje_" + CHOFER : "inicioViaje";
+  const $ = (id) => document.getElementById(id);
+  let mapa = null, punto = null, circulo = null, seguimiento = null, reloj = null;
+
+  // Muestra una sola de las 4 pantallas
+  function mostrar(cual) {
+    for (const v of ["vistaMapa", "vistaFin", "vistaPermiso", "vistaQR"]) $(v).hidden = v !== cual;
+  }
+
+  // Guardar y leer la hora del primer escaneo (en el teléfono del pasajero, nunca se manda a ningún lado)
+  function leerInicio() {
+    try { return Number(localStorage.getItem(CLAVE)) || 0; } catch (e) { return 0; }
+  }
+  function guardarInicio(ms) {
+    try { localStorage.setItem(CLAVE, String(ms)); } catch (e) {}
+  }
+
+  // ¿Cuántos milisegundos le quedan a este pasajero?
+  function tiempoRestante() {
+    let inicio = leerInicio();
+    if (!inicio) { inicio = Date.now(); guardarInicio(inicio); }
+    return inicio + MINUTOS_DE_VIAJE * 60 * 1000 - Date.now();
+  }
+
+  function terminarViaje() {
+    if (seguimiento !== null) navigator.geolocation.clearWatch(seguimiento);
+    seguimiento = null;
+    clearTimeout(reloj);
+    mostrar("vistaFin");
+  }
+
+  // Dibuja o mueve el punto del vehículo (que es la ubicación del propio teléfono del pasajero)
+  function nuevaPosicion(pos) {
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    const precision = pos.coords.accuracy || 30;
+    mostrar("vistaMapa");
+    if (!mapa) {
+      mapa = L.map("mapa", { zoomControl: false }).setView([lat, lng], 17);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(mapa);
+      circulo = L.circle([lat, lng], { radius: precision, color: "#22c55e", weight: 1, fillOpacity: 0.12 }).addTo(mapa);
+      punto = L.circleMarker([lat, lng], { radius: 10, color: "#ffffff", weight: 3, fillColor: "#22c55e", fillOpacity: 1 }).addTo(mapa);
+    } else {
+      punto.setLatLng([lat, lng]);
+      circulo.setLatLng([lat, lng]).setRadius(precision);
+      mapa.panTo([lat, lng]);
+    }
+    $("coords").textContent = "Lat " + lat.toFixed(5) + " · Long " + lng.toFixed(5);
+    $("hora").textContent = "Actualizado " + new Date().toLocaleTimeString("es-AR");
+  }
+
+  function errorUbicacion(err) {
+    if (mapa && err.code !== 1) return; // si ya hay mapa, un corte de señal no borra nada
+    const textos = {
+      1: 'Para ver el seguimiento del vehículo, permití el acceso a la ubicación. Si ya dijiste que no, tocá el candado o "aA" al lado de la dirección y activá "Ubicación".',
+      2: "No pudimos obtener señal en este momento. Revisá que la ubicación del teléfono esté encendida.",
+      3: "La señal está tardando en llegar. Probá de nuevo en unos segundos."
+    };
+    $("textoPermiso").textContent = textos[err.code] || textos[2];
+    mostrar("vistaPermiso");
+  }
+
+  function empezarMapa() {
+    const resta = tiempoRestante();
+    if (resta <= 0) { terminarViaje(); return; }
+    if (!("geolocation" in navigator)) { errorUbicacion({ code: 2 }); return; }
+    clearTimeout(reloj);
+    reloj = setTimeout(terminarViaje, resta);   // cuando se cumple el tiempo, se cierra solo
+    if (seguimiento !== null) navigator.geolocation.clearWatch(seguimiento);
+    seguimiento = navigator.geolocation.watchPosition(nuevaPosicion, errorUbicacion, {
+      enableHighAccuracy: true, maximumAge: 5000, timeout: 20000
+    });
+  }
+
+  // Pregunta a Supabase los minutos de este chofer. Si algo falla, quedan los de por defecto.
+  async function leerMinutos() {
+    const url = CONFIG.SUPABASE_URL || "", clave = CONFIG.SUPABASE_KEY || "";
+    if (!CHOFER || !window.supabase || !url.startsWith("https://") || !clave || clave.includes("PEGAR")) return;
+    try {
+      const sb = window.supabase.createClient(url, clave, { auth: { persistSession: false, autoRefreshToken: false } });
+      const pedido = sb.rpc("minutos_de_chofer", { p_id: CHOFER });
+      const espera = new Promise((listo) => setTimeout(() => listo({ data: null }), 5000));
+      const { data } = await Promise.race([pedido, espera]);
+      const n = Number(data);
+      if (Number.isInteger(n) && n >= 1 && n <= 600) MINUTOS_DE_VIAJE = n;
+    } catch (e) { /* sin conexión: seguimos con los minutos por defecto */ }
+  }
+
+  // Hoja del QR: el código apunta a esta misma página (sin el #qr)
+  function mostrarQR() {
+    if (seguimiento !== null) navigator.geolocation.clearWatch(seguimiento);
+    seguimiento = null;
+    clearTimeout(reloj);
+    const direccion = location.origin + location.pathname + (CHOFER ? "?c=" + CHOFER : "");
+    $("direccion").textContent = direccion;
+    if (window.qrcode) {
+      const qr = qrcode(0, "M");
+      qr.addData(direccion);
+      qr.make();
+      $("codigo").innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+    } else {
+      $("codigo").textContent = "No se pudo dibujar el código. Revisá la conexión y recargá.";
+    }
+    mostrar("vistaQR");
+  }
+
+  // Elige qué mostrar según lo que venga después del # en la dirección
+  function arrancar() {
+    if (location.hash === "#qr") { mostrarQR(); return; }
+    if (location.hash === "#reiniciar") {          // para que vos puedas probarla de nuevo
+      try { localStorage.removeItem(CLAVE); } catch (e) {}
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    if (mapa) { mapa.remove(); mapa = null; }
+    empezarMapa();
+  }
+
+  $("reintentar").addEventListener("click", empezarMapa);
+  $("imprimir").addEventListener("click", () => window.print());
+  window.addEventListener("hashchange", arrancar);
+  leerMinutos().finally(arrancar);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+// ================================================================
+//  CONFIGURACIÓN: LOS 2 DATOS DE TU PROYECTO DE SUPABASE
+//  Cambiá solo lo que está entre comillas. No borres las comillas.
+// ================================================================
+window.CONFIG = {
+
+  // 1) La dirección del proyecto
+  SUPABASE_URL: "https://jndkxthwcihmsxdqqhei.supabase.co",
+
+  // 2) La clave PÚBLICA (Publishable key). Nunca la "secret" ni "service_role".
+  SUPABASE_KEY: "sb_publishable_LX4Ah_sw0NAUe8TwrvZpLg_Xb7a2KhI",
+
+  // Minutos que se usan si algo falla o si el QR no es de ningún chofer
+  MINUTOS_POR_DEFECTO: 60
+
+};

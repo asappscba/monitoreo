@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panel del chofer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f1b2d">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-apple-180.png">
+<style>
+:root{
+  --fondo:#0f1b2d;      /* azul oscuro, igual que la página del pasajero */
+  --tarjeta:#16263d;    /* fondo de cada cuadro                         */
+  --texto:#ffffff;
+  --acento:#22c55e;     /* verde de los botones                         */
+  --error:#f87171;      /* rojo de los mensajes de error                */
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto);min-height:100vh}
+main{max-width:480px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;line-height:1.2;margin:0 0 4px}
+h2{font-size:17px;line-height:1.3;margin:0 0 10px}
+.sub{margin:0 0 20px;opacity:.75;font-size:14px}
+.tarjeta{background:var(--tarjeta);border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+label:first-of-type{margin-top:0}
+input{font:inherit;width:100%;min-height:44px;padding:8px 12px;border:1px solid rgba(255,255,255,.25);border-radius:10px;background:#0b1524;color:var(--texto)}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.ayuda{font-size:13px;opacity:.7;margin:4px 0 0}
+button,.boton{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:600;min-height:44px;padding:10px 18px;border:0;border-radius:10px;background:var(--acento);color:#06240f;cursor:pointer;text-decoration:none;margin-top:12px}
+button.secundario,.boton.secundario{background:transparent;color:var(--texto);border:1px solid rgba(255,255,255,.35)}
+button:disabled{opacity:.6;cursor:wait}
+.fila{display:flex;flex-wrap:wrap;gap:8px}
+.fila button,.fila .boton{flex:1 1 140px}
+.msg{min-height:1.5em;margin:8px 0 0;font-size:14px}
+.msg.ok{color:var(--acento)}
+.msg.mal{color:var(--error)}
+#codigo{background:#fff;border-radius:10px;padding:12px;width:min(100%,280px);margin:0 auto}
+#codigo svg{width:100%;height:auto;display:block}
+#direccion{display:block;font-size:12px;opacity:.7;word-break:break-all;margin-top:8px;text-align:center}
+[hidden]{display:none!important}
+
+/* Hoja que sale en la impresora: solo el QR grande */
+#hoja{display:none}
+@media print{
+  body{background:#fff;color:#111}
+  main{display:none}
+  #hoja{display:block;text-align:center;padding:24px 0}
+  #hoja h2{font-size:28px;margin:0 0 6px}
+  #hoja p{font-size:17px;margin:0 0 20px}
+  #hojaCodigo{width:12cm;margin:0 auto}
+  #hojaCodigo svg{width:100%;height:auto;display:block}
+}
+</style>
+</head>
+<body>
+<main>
+
+  <!-- Mientras arranca -->
+  <section id="vistaCargando">
+    <h1>Panel del chofer</h1>
+    <p class="sub">Cargando…</p>
+  </section>
+
+  <!-- Si falta pegar los datos en config.js -->
+  <section id="vistaSinConfig" hidden>
+    <h1>Falta un paso</h1>
+    <div class="tarjeta">
+      <p id="textoSinConfig">Todavía no pegaste la dirección y la clave de Supabase en el archivo config.js.</p>
+    </div>
+  </section>
+
+  <!-- 1) Entrar -->
+  <section id="vistaLogin" hidden>
+    <h1>Panel del chofer</h1>
+    <p class="sub">Entrá con el email y la contraseña de tu cuenta.</p>
+    <form id="formLogin" class="tarjeta">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="clave">Contraseña</label>
+      <input id="clave" type="password" autocomplete="current-password" required>
+      <button id="btnEntrar" type="submit">Entrar</button>
+      <p id="msgLogin" class="msg mal" role="status"></p>
+    </form>
+  </section>
+
+  <!-- 2) Panel -->
+  <section id="vistaPanel" hidden>
+    <h1 id="saludo">Hola</h1>
+    <p class="sub" id="cuenta"></p>
+
+    <form id="formConfig" class="tarjeta">
+      <h2>Mi configuración</h2>
+      <label for="minutos">Minutos del QR</label>
+      <input id="minutos" type="number" inputmode="numeric" min="1" max="600" step="1" required>
+      <p class="ayuda">Cuánto tiempo puede ver el mapa cada pasajero desde que escanea. Entre 1 y 600.</p>
+      <label for="nombre">Tu nombre (opcional)</label>
+      <input id="nombre" type="text" maxlength="60" autocomplete="name">
+      <p class="ayuda">Solo lo ves vos. El pasajero no lo ve.</p>
+      <button id="btnGuardar" type="submit">Guardar</button>
+      <p id="msgConfig" class="msg" role="status"></p>
+    </form>
+
+    <div class="tarjeta">
+      <h2>Mi QR</h2>
+      <div id="codigo"></div>
+      <small id="direccion"></small>
+      <div class="fila">
+        <button id="btnImprimir" type="button">Imprimir QR</button>
+        <a id="btnProbar" class="boton secundario" target="_blank" rel="noopener">Probar como pasajero</a>
+      </div>
+      <p class="ayuda">"Probar" abre la página del pasajero. Para que te vuelva a contar el tiempo desde cero, agregale #reiniciar al final de la dirección.</p>
+    </div>
+
+    <form id="formClave" class="tarjeta">
+      <h2>Cambiar contraseña</h2>
+      <label for="claveNueva">Contraseña nueva</label>
+      <input id="claveNueva" type="password" minlength="8" autocomplete="new-password" required>
+      <p class="ayuda">Mínimo 8 letras o números.</p>
+      <button id="btnClave" type="submit" class="secundario">Cambiar contraseña</button>
+      <p id="msgClave" class="msg" role="status"></p>
+    </form>
+
+    <button id="btnSalir" type="button" class="secundario">Salir</button>
+  </section>
+
+  <!-- Aparece solo si el celular permite instalar la app y todavía no está instalada -->
+  <section id="cajaInstalar" class="tarjeta" hidden>
+    <h2>Tenelo como app</h2>
+    <p class="ayuda">Instalalo y te queda un ícono en el celular, como cualquier app.</p>
+    <button id="btnInstalar" type="button">Instalar app</button>
+  </section>
+
+</main>
+
+<!-- Lo único que sale impreso -->
+<div id="hoja" aria-hidden="true">
+  <h2>Vehículo con monitoreo satelital</h2>
+  <p>Escaneá el código y seguí el recorrido en tiempo real</p>
+  <div id="hojaCodigo"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const CONFIG = window.CONFIG || {};
+  let sb = null, usuario = null;
+
+  function mostrar(cual) {
+    for (const v of ["vistaCargando", "vistaSinConfig", "vistaLogin", "vistaPanel"]) $(v).hidden = v !== cual;
+  }
+
+  function mensaje(id, texto, bien) {
+    const p = $(id);
+    p.textContent = texto;
+    p.className = "msg " + (bien ? "ok" : "mal");
+  }
+
+  // Traduce los errores más comunes de Supabase
+  function enCastellano(error) {
+    const m = String((error && error.message) || error || "");
+    if (/invalid login credentials/i.test(m)) return "Email o contraseña incorrectos.";
+    if (/email not confirmed/i.test(m)) return "Esa cuenta todavía no está confirmada.";
+    if (/password should be at least|weak password/i.test(m)) return "La contraseña es muy corta o muy fácil.";
+    if (/different from the old password/i.test(m)) return "La contraseña nueva tiene que ser distinta de la anterior.";
+    if (/failed to fetch|network/i.test(m)) return "No hay conexión. Revisá internet y probá de nuevo.";
+    return "Algo falló: " + m;
+  }
+
+  // La dirección que va adentro del QR: la página del pasajero con tu código
+  function direccionPasajero() {
+    const carpeta = location.pathname.replace(/[^/]*$/, "");
+    return location.origin + carpeta + "?c=" + usuario.id;
+  }
+
+  function dibujarQR(contenedor, texto) {
+    if (!window.qrcode) { contenedor.textContent = "No se pudo dibujar el código. Recargá la página."; return; }
+    const qr = qrcode(0, "M");
+    qr.addData(texto);
+    qr.make();
+    contenedor.innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+  }
+
+  async function abrirPanel(user) {
+    usuario = user;
+    $("cuenta").textContent = user.email || "";
+    $("saludo").textContent = "Hola";
+    $("minutos").value = Number(CONFIG.MINUTOS_POR_DEFECTO) || 60;
+    $("nombre").value = "";
+    mensaje("msgConfig", "", true);
+
+    const dir = direccionPasajero();
+    $("direccion").textContent = dir;
+    $("btnProbar").href = dir;
+    dibujarQR($("codigo"), dir);
+    dibujarQR($("hojaCodigo"), dir);
+    mostrar("vistaPanel");
+
+    const { data, error } = await sb.from("choferes").select("nombre, minutos").eq("id", user.id).maybeSingle();
+    if (error) { mensaje("msgConfig", enCastellano(error), false); return; }
+    if (data) {
+      $("minutos").value = data.minutos;
+      $("nombre").value = data.nombre || "";
+      if (data.nombre) $("saludo").textContent = "Hola, " + data.nombre;
+    }
+  }
+
+  async function arrancar() {
+    const url = CONFIG.SUPABASE_URL || "", clave = CONFIG.SUPABASE_KEY || "";
+    if (!url.startsWith("https://") || !clave || clave.includes("PEGAR")) { mostrar("vistaSinConfig"); return; }
+    if (!window.supabase) {
+      $("textoSinConfig").textContent = "No se pudo cargar la conexión con Supabase. Revisá internet y recargá la página.";
+      mostrar("vistaSinConfig");
+      return;
+    }
+    sb = window.supabase.createClient(url, clave);
+
+    // Si la sesión se cierra sola (o desde otro lado), volvemos al login
+    sb.auth.onAuthStateChange((evento) => {
+      if (evento === "SIGNED_OUT") setTimeout(() => { usuario = null; mostrar("vistaLogin"); }, 0);
+    });
+
+    const { data } = await sb.auth.getSession();
+    if (data && data.session) abrirPanel(data.session.user);
+    else mostrar("vistaLogin");
+  }
+
+  // Entrar
+  $("formLogin").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("btnEntrar").disabled = true;
+    mensaje("msgLogin", "", false);
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: $("email").value.trim(),
+      password: $("clave").value
+    });
+    $("btnEntrar").disabled = false;
+    if (error) { mensaje("msgLogin", enCastellano(error), false); return; }
+    $("clave").value = "";
+    abrirPanel(data.user);
+  });
+
+  // Guardar minutos y nombre
+  $("formConfig").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const minutos = Number($("minutos").value);
+    if (!Number.isInteger(minutos) || minutos < 1 || minutos > 600) {
+      mensaje("msgConfig", "Poné un número entero entre 1 y 600.", false);
+      return;
+    }
+    const nombre = $("nombre").value.trim().slice(0, 60);
+    $("btnGuardar").disabled = true;
+    const { error } = await sb.from("choferes").upsert({ id: usuario.id, nombre, minutos });
+    $("btnGuardar").disabled = false;
+    if (error) { mensaje("msgConfig", enCastellano(error), false); return; }
+    $("saludo").textContent = nombre ? "Hola, " + nombre : "Hola";
+    mensaje("msgConfig", "Guardado. Los pasajeros que escaneen desde ahora tienen " + minutos + " minutos.", true);
+  });
+
+  // Cambiar contraseña
+  $("formClave").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("btnClave").disabled = true;
+    const { error } = await sb.auth.updateUser({ password: $("claveNueva").value });
+    $("btnClave").disabled = false;
+    if (error) { mensaje("msgClave", enCastellano(error), false); return; }
+    $("claveNueva").value = "";
+    mensaje("msgClave", "Listo, la próxima vez entrás con la contraseña nueva.", true);
+  });
+
+  $("btnImprimir").addEventListener("click", () => window.print());
+  $("btnSalir").addEventListener("click", () => sb.auth.signOut());
+
+  // ---------- App instalable (PWA) ----------
+  let avisoInstalar = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();               // guardamos el aviso para mostrarlo con nuestro botón
+    avisoInstalar = e;
+    $("cajaInstalar").hidden = false;
+  });
+  $("btnInstalar").addEventListener("click", async () => {
+    if (!avisoInstalar) return;
+    avisoInstalar.prompt();
+    await avisoInstalar.userChoice;
+    avisoInstalar = null;
+    $("cajaInstalar").hidden = true;
+  });
+  window.addEventListener("appinstalled", () => { $("cajaInstalar").hidden = true; });
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw-chofer.js", { scope: "./chofer" }).catch(() => {});
+  }
+
+  arrancar().catch((err) => {
+    $("textoSinConfig").textContent = enCastellano(err);
+    mostrar("vistaSinConfig");
+  });
+}
+</script>
+</body>
+</html>
