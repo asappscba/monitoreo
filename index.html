@@ -40,6 +40,9 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .control{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:64px;padding:8px 4px;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:rgba(255,255,255,.06);color:var(--texto);font-size:11px;font-weight:700;letter-spacing:.3px;opacity:.45;cursor:not-allowed;position:relative}
 .control span.ico{font-size:22px;line-height:1}
 .control .candado{position:absolute;top:3px;right:5px;font-size:11px}
+#verif{font-weight:600}
+#verif.ok{color:var(--acento)}
+#verif.aviso-v{color:var(--alerta)}
 .nota{margin:0;padding:2px 16px 0;font-size:12px;opacity:.7;text-align:center}
 
 
@@ -75,6 +78,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <div class="datos">
     <span id="coords">Buscando señal…</span>
     <span id="hora"></span>
+    <span id="verif" role="status"></span>
   </div>
 </div>
 
@@ -133,6 +137,45 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   const $ = (id) => document.getElementById(id);
   let mapa = null, punto = null, circulo = null, seguimiento = null, reloj = null;
 
+  // Conexión con Supabase (se crea una sola vez; la usan los minutos y la verificación)
+  let sb = null;
+  function cliente() {
+    if (sb) return sb;
+    const url = CONFIG.SUPABASE_URL || "", clave = CONFIG.SUPABASE_KEY || "";
+    if (!window.supabase || !url.startsWith("https://") || !clave || clave.includes("PEGAR")) return null;
+    sb = window.supabase.createClient(url, clave, { auth: { persistSession: false, autoRefreshToken: false } });
+    return sb;
+  }
+
+  // ¿Está el pasajero cerca del auto? La base compara las dos ubicaciones y contesta
+  // solo "cerca", "lejos" o "sin_senal". La ubicación del chofer nunca llega acá.
+  // Si no se puede verificar, el mapa se ve igual (solo cambia el aviso).
+  let ultimaVerif = 0, verificando = false;
+  function mostrarVerif(estado) {
+    const v = $("verif");
+    const textos = {
+      cerca: ["✔ Verificado: estás en el vehículo", "ok"],
+      lejos: ["⚠ No se pudo verificar que estés en el vehículo", "aviso-v"],
+      sin_senal: ["Verificación no disponible por ahora", ""]
+    };
+    const t = textos[estado] || textos.sin_senal;
+    v.textContent = t[0];
+    v.className = t[1];
+  }
+  async function verificar(lat, lng, precision) {
+    const c = cliente();
+    if (!CHOFER || !c || verificando || Date.now() - ultimaVerif < 15000) return;
+    verificando = true;
+    ultimaVerif = Date.now();
+    try {
+      const pedido = c.rpc("pasajero_cerca", { p_id: CHOFER, p_lat: lat, p_lng: lng, p_prec: precision });
+      const espera = new Promise((listo) => setTimeout(() => listo({ data: null }), 5000));
+      const { data } = await Promise.race([pedido, espera]);
+      mostrarVerif(data);
+    } catch (e) { mostrarVerif("sin_senal"); }
+    verificando = false;
+  }
+
   // Muestra una sola de las 4 pantallas
   function mostrar(cual) {
     for (const v of ["vistaMapa", "vistaFin", "vistaPermiso", "vistaInactivo", "vistaQR"]) $(v).hidden = v !== cual;
@@ -180,6 +223,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     }
     $("coords").textContent = "Lat " + lat.toFixed(5) + " · Long " + lng.toFixed(5);
     $("hora").textContent = "Actualizado " + new Date().toLocaleTimeString("es-AR", { hourCycle: "h23" });
+    verificar(lat, lng, precision);
   }
 
   function errorUbicacion(err) {
@@ -207,11 +251,10 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 
   // Pregunta a Supabase los minutos de este chofer. Si algo falla, quedan los de por defecto.
   async function leerMinutos() {
-    const url = CONFIG.SUPABASE_URL || "", clave = CONFIG.SUPABASE_KEY || "";
-    if (!CHOFER || !window.supabase || !url.startsWith("https://") || !clave || clave.includes("PEGAR")) return;
+    const c = cliente();
+    if (!CHOFER || !c) return;
     try {
-      const sb = window.supabase.createClient(url, clave, { auth: { persistSession: false, autoRefreshToken: false } });
-      const pedido = sb.rpc("minutos_de_chofer", { p_id: CHOFER });
+      const pedido = c.rpc("minutos_de_chofer", { p_id: CHOFER });
       const espera = new Promise((listo) => setTimeout(() => listo({ data: null }), 5000));
       const { data } = await Promise.race([pedido, espera]);
       const n = Number(data);

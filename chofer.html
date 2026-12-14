@@ -48,6 +48,9 @@ button:disabled{opacity:.6;cursor:wait}
 .lista .dato{font-size:14px;opacity:.8;word-break:break-all}
 .lista .dato a{color:var(--texto)}
 .lista button{margin-top:8px;min-height:40px;padding:8px 14px}
+#estadoUbi{font-size:14px;margin:8px 0 0}
+#estadoUbi.ok{color:var(--acento)}
+#estadoUbi.mal{color:var(--error)}
 .vacio{font-size:14px;opacity:.7;margin:0}
 .contador{display:inline-block;min-width:24px;padding:0 7px;border-radius:12px;background:var(--acento);color:#06240f;font-size:13px;text-align:center;margin-left:6px}
 #linkRegistro{display:block;font-size:13px;opacity:.8;word-break:break-all;margin-top:4px}
@@ -116,6 +119,14 @@ button:disabled{opacity:.6;cursor:wait}
   <section id="vistaPanel" hidden>
     <h1 id="saludo">Hola</h1>
     <p class="sub" id="cuenta"></p>
+
+    <div class="tarjeta" id="cajaUbi">
+      <h2>Ubicación del auto</h2>
+      <p class="ayuda" style="margin-top:0">Se usa para chequear que el pasajero esté cerca del auto. <strong>El pasajero nunca la ve.</strong> Activala al empezar el día, y después podés usar Uber en otra pantalla. No cierres esta app.</p>
+      <button id="btnUbi" type="button">Activar ubicación del auto</button>
+      <p id="estadoUbi" role="status">Apagada.</p>
+      <p class="ayuda">Si en el celular se corta sola: en <strong>Ajustes &gt; Aplicaciones</strong> buscá esta app y poné la batería en <strong>Sin restricciones</strong>.</p>
+    </div>
 
     <form id="formConfig" class="tarjeta">
       <h2>Mi configuración</h2>
@@ -277,12 +288,129 @@ button:disabled{opacity:.6;cursor:wait}
     dibujarQR($("codigo"), dir);
     dibujarQR($("hojaCodigo"), dir);
     mostrar("vistaPanel");
+    let quiere = false;
+    try { quiere = localStorage.getItem(CLAVE_UBI) === "1"; } catch (e) {}
+    if (quiere) prenderUbicacion();
 
     // ¿Sos el administrador? (lo decide la base de datos, no esta página)
     const r = await sb.rpc("es_admin");
     $("consola").hidden = !(r && r.data === true);
     if (r && r.data === true) cargarConsola();
   }
+
+  // ---------- Ubicación del auto ----------
+  // Manda la posición del celular a la base cada ~10 segundos. Para que el celular
+  // no la duerma en segundo plano: audio mudo en loop, pantalla encendida mientras se ve,
+  // y la ficha de "reproduciendo" (así el sistema la trata como app activa).
+  const CLAVE_UBI = "compartirUbicacion";
+  let vigilia = null, ultimoEnvio = 0, enviando = false, luz = null, audio = null, reloj = null;
+
+  function estadoUbi(texto, bien) {
+    const p = $("estadoUbi");
+    p.textContent = texto;
+    p.className = bien === true ? "ok" : bien === false ? "mal" : "";
+  }
+
+  function hora() {
+    return new Date().toLocaleTimeString("es-AR", { hourCycle: "h23" });
+  }
+
+  // Un audio de 1 segundo en silencio, armado acá mismo (no hay archivo aparte)
+  function silencio() {
+    const n = 8000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+    const t = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+    t(0, "RIFF"); v.setUint32(4, 36 + n, true); t(8, "WAVE"); t(12, "fmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    t(36, "data"); v.setUint32(40, n, true); b.fill(128, 44);
+    return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+  }
+
+  async function pedirPantalla() {
+    try {
+      if ("wakeLock" in navigator && !luz) {
+        luz = await navigator.wakeLock.request("screen");
+        luz.addEventListener("release", () => { luz = null; });
+      }
+    } catch (e) { luz = null; }
+  }
+
+  async function enviarPosicion(pos) {
+    const ahora = Date.now();
+    if (enviando || ahora - ultimoEnvio < 8000) return;
+    enviando = true;
+    const { error } = await sb.rpc("chofer_enviar_posicion", {
+      p_lat: pos.coords.latitude, p_lng: pos.coords.longitude, p_prec: pos.coords.accuracy || 0
+    });
+    enviando = false;
+    if (error) { estadoUbi("No se pudo enviar la ubicación: " + enCastellano(error), false); return; }
+    ultimoEnvio = ahora;
+    estadoUbi("Activa · último envío " + hora(), true);
+  }
+
+  function errorGeo(err) {
+    if (err.code === 1) {
+      apagarUbicacion(true);
+      estadoUbi("No diste permiso de ubicación. Tocá el candado al lado de la dirección y activá \"Ubicación\".", false);
+    } else {
+      estadoUbi("Sin señal de GPS por ahora. Se reintenta solo.", false);
+    }
+  }
+
+  function prenderVigilia() {
+    if (vigilia !== null) navigator.geolocation.clearWatch(vigilia);
+    vigilia = navigator.geolocation.watchPosition(enviarPosicion, errorGeo, {
+      enableHighAccuracy: true, maximumAge: 0, timeout: 30000
+    });
+  }
+
+  async function prenderUbicacion() {
+    if (!("geolocation" in navigator)) { estadoUbi("Este celular no permite usar la ubicación.", false); return; }
+    if (vigilia !== null) return;
+    try { localStorage.setItem(CLAVE_UBI, "1"); } catch (e) {}
+    $("btnUbi").textContent = "Apagar ubicación del auto";
+    $("btnUbi").className = "secundario";
+    estadoUbi("Buscando señal de GPS…", null);
+    prenderVigilia();
+    pedirPantalla();
+    try {
+      if (!audio) { audio = new Audio(silencio()); audio.loop = true; }
+      await audio.play();
+      if ("mediaSession" in navigator && window.MediaMetadata) {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: "Monitoreo activo", artist: "Ubicación del auto" });
+      }
+    } catch (e) { /* si el celular no deja reproducir sin tocar, seguimos igual */ }
+    clearInterval(reloj);
+    reloj = setInterval(() => {   // si pasa mucho sin enviar, avisa
+      if (vigilia === null || !ultimoEnvio) return;
+      const seg = Math.round((Date.now() - ultimoEnvio) / 1000);
+      if (seg > 90) estadoUbi("Hace " + Math.round(seg / 60) + " min que no se envía la ubicación. Abrí esta app.", false);
+    }, 10000);
+  }
+
+  async function apagarUbicacion(sinBorrar) {
+    try { localStorage.setItem(CLAVE_UBI, "0"); } catch (e) {}
+    if (vigilia !== null) navigator.geolocation.clearWatch(vigilia);
+    vigilia = null;
+    clearInterval(reloj);
+    ultimoEnvio = 0;
+    if (audio) audio.pause();
+    if (luz) { try { await luz.release(); } catch (e) {} luz = null; }
+    $("btnUbi").textContent = "Activar ubicación del auto";
+    $("btnUbi").className = "";
+    estadoUbi("Apagada.", null);
+    // Borramos la última posición de la base: apagado = no queda ningún dato
+    if (!sinBorrar && sb) { try { await sb.rpc("chofer_borrar_posicion"); } catch (e) {} }
+  }
+
+  $("btnUbi").addEventListener("click", () => { if (vigilia === null) prenderUbicacion(); else apagarUbicacion(); });
+
+  // Al volver a la app: pedimos de nuevo la pantalla y, si el GPS se durmió, lo reiniciamos
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || vigilia === null) return;
+    pedirPantalla();
+    if (Date.now() - ultimoEnvio > 30000) prenderVigilia();
+  });
 
   // ---------- Consola del administrador ----------
   function linkRegistro() {
@@ -404,7 +532,7 @@ button:disabled{opacity:.6;cursor:wait}
 
     // Si la sesión se cierra sola (o desde otro lado), volvemos al login
     sb.auth.onAuthStateChange((evento) => {
-      if (evento === "SIGNED_OUT") setTimeout(() => { usuario = null; mostrar("vistaLogin"); }, 0);
+      if (evento === "SIGNED_OUT") setTimeout(() => { usuario = null; apagarUbicacion(true); mostrar("vistaLogin"); }, 0);
     });
 
     const { data } = await sb.auth.getSession();
@@ -458,7 +586,7 @@ button:disabled{opacity:.6;cursor:wait}
   });
 
   $("btnImprimir").addEventListener("click", () => window.print());
-  $("btnSalir").addEventListener("click", () => sb.auth.signOut());
+  $("btnSalir").addEventListener("click", async () => { await apagarUbicacion(); sb.auth.signOut(); });
 
   // ---------- App instalable (PWA) ----------
   let avisoInstalar = null;
