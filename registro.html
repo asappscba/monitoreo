@@ -37,6 +37,15 @@ button:disabled{opacity:.6;cursor:wait}
 .fila button,.fila .boton{flex:1 1 140px}
 .msg{min-height:1.5em;margin:8px 0 0;font-size:14px;color:var(--error)}
 a{color:var(--acento)}
+.foto{display:flex;flex-direction:column;align-items:center;margin-bottom:6px}
+.avatar{width:96px;height:96px;border-radius:50%;overflow:hidden;background:#0b1524;border:2px solid rgba(255,255,255,.3);display:grid;place-items:center;font-size:40px;font-weight:700}
+.avatar svg,.avatar img{width:100%;height:100%;display:block;object-fit:cover}
+.elegir{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:10px}
+.elegir button{margin-top:0;min-height:40px;padding:6px 14px;font-size:14px}
+.presets{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:12px;width:100%}
+.preset{margin:0;padding:0;min-height:0;aspect-ratio:1;border-radius:50%;overflow:hidden;border:3px solid transparent;background:none}
+.preset svg{width:100%;height:100%;display:block}
+.preset[aria-pressed=true]{border-color:var(--acento)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -71,6 +80,18 @@ a{color:var(--acento)}
     <h1>Registro de choferes</h1>
     <p class="sub">Completá tus datos. Tu cuenta queda pendiente hasta que el administrador la autorice.</p>
     <form id="formRegistro" class="tarjeta" novalidate>
+      <div class="foto">
+        <div id="avatarVista" class="avatar" aria-hidden="true">?</div>
+        <div class="elegir">
+          <button id="btnSelfie" type="button" class="secundario">📷 Sacarme una selfie</button>
+          <button id="btnGaleria" type="button" class="secundario">🖼 Elegir una foto</button>
+        </div>
+        <input id="archivoSelfie" type="file" accept="image/*" capture="user" hidden>
+        <input id="archivoGaleria" type="file" accept="image/*" hidden>
+        <p class="ayuda">O elegí una imagen:</p>
+        <div id="presets" class="presets"></div>
+      </div>
+
       <label for="nombre">Nombre y apellido</label>
       <input id="nombre" type="text" maxlength="60" autocomplete="name" required>
 
@@ -85,6 +106,8 @@ a{color:var(--acento)}
       <input id="clave" type="password" minlength="8" autocomplete="new-password" required>
       <p class="ayuda">Mínimo 8 letras o números. La vas a usar para entrar al panel.</p>
       <label class="check"><input id="verClave" type="checkbox"> Mostrar contraseña</label>
+      <label class="check"><input id="bio" type="checkbox"> Autorizar el ingreso con huella o rostro</label>
+      <p class="ayuda">Se va a usar cuando esté lista la app de Android. En el celular de hoy, entrás con email y contraseña.</p>
 
       <button id="btnRegistrar" type="submit">Registrarme</button>
       <p id="msg" class="msg" role="status"></p>
@@ -110,6 +133,58 @@ a{color:var(--acento)}
   const $ = (id) => document.getElementById(id);
   const CONFIG = window.CONFIG || {};
   let sb = null;
+
+  // ---------- Foto de perfil (misma idea que en el panel) ----------
+  const AVATARES = {
+    hombre:  '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#3b82f6"/><path d="M10 64c0-14 10-22 22-22s22 8 22 22z" fill="#1e3a8a"/><circle cx="32" cy="27" r="12" fill="#fcd9b6"/><path d="M20 26c0-10 6-14 12-14s12 4 12 14c-3-5-8-6-12-6s-9 1-12 6z" fill="#3b2314"/></svg>',
+    mujer:   '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#ec4899"/><ellipse cx="32" cy="32" rx="16" ry="20" fill="#5b2a86"/><path d="M10 64c0-14 10-22 22-22s22 8 22 22z" fill="#9d174d"/><circle cx="32" cy="28" r="11" fill="#fcd9b6"/><path d="M20 28c0-9 5-13 12-13s12 4 12 13c-4-4-8-5-12-5s-8 1-12 5z" fill="#5b2a86"/></svg>',
+    auto:    '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#22c55e"/><path d="M10 40l5-12c1-3 3-4 6-4h22c3 0 5 1 6 4l5 12v8H10z" fill="#fff"/><path d="M19 29h26l3 8H16z" fill="#93c5fd"/><circle cx="21" cy="48" r="6" fill="#111827"/><circle cx="43" cy="48" r="6" fill="#111827"/></svg>',
+    flor:    '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#fbbf24"/><g fill="#ec4899"><circle cx="32" cy="16" r="9"/><circle cx="32" cy="48" r="9"/><circle cx="16" cy="32" r="9"/><circle cx="48" cy="32" r="9"/></g><circle cx="32" cy="32" r="8" fill="#facc15" stroke="#b45309" stroke-width="2"/></svg>',
+    volante: '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#475569"/><circle cx="32" cy="32" r="20" fill="none" stroke="#fff" stroke-width="6"/><circle cx="32" cy="32" r="5" fill="#fff"/><path d="M12 34h15M37 34h15M32 37v17" stroke="#fff" stroke-width="5"/></svg>',
+    estrella:'<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#8b5cf6"/><path d="M32 10l6.5 14 15 1.5-11.3 10 3.3 15L32 42.5 18.5 50.5l3.3-15L10.5 25.5l15-1.5z" fill="#fde047"/></svg>'
+  };
+  let avatar = "";   // "" (inicial del nombre), "preset:auto" o una foto "data:image/jpeg;base64,..."
+
+  function pintarAvatar() {
+    const el = $("avatarVista");
+    el.replaceChildren();
+    const m = /^preset:(\w+)$/.exec(avatar);
+    if (avatar.startsWith("data:image/")) {
+      const i = document.createElement("img"); i.alt = ""; i.src = avatar; el.appendChild(i);
+    } else if (m && Object.prototype.hasOwnProperty.call(AVATARES, m[1])) {
+      el.innerHTML = AVATARES[m[1]];
+    } else {
+      el.textContent = (($("nombre").value.trim().charAt(0)) || "?").toUpperCase();
+    }
+    for (const b of document.querySelectorAll(".preset")) b.setAttribute("aria-pressed", String(b.dataset.valor === avatar));
+  }
+
+  function armarPresets() {
+    for (const nombre of Object.keys(AVATARES)) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "preset"; b.dataset.valor = "preset:" + nombre;
+      b.setAttribute("aria-label", nombre); b.setAttribute("aria-pressed", "false");
+      b.innerHTML = AVATARES[nombre];
+      b.addEventListener("click", () => { avatar = b.dataset.valor; pintarAvatar(); });
+      $("presets").appendChild(b);
+    }
+  }
+
+  // Achica la foto a 160x160 (recortada al centro) para que pese poco
+  function reducirImagen(archivo) {
+    return new Promise((listo, mal) => {
+      const url = URL.createObjectURL(archivo), img = new Image();
+      img.onload = () => {
+        const lado = Math.min(img.width, img.height), c = document.createElement("canvas");
+        c.width = c.height = 160;
+        c.getContext("2d").drawImage(img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, 0, 0, 160, 160);
+        URL.revokeObjectURL(url);
+        listo(c.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); mal(new Error("No se pudo leer la imagen")); };
+      img.src = url;
+    });
+  }
 
   function mostrar(cual) {
     for (const v of ["vistaCargando", "vistaSinConfig", "vistaYaAdentro", "vistaForm", "vistaListo"]) $(v).hidden = v !== cual;
@@ -176,10 +251,16 @@ a{color:var(--acento)}
     const { data, error } = await sb.auth.signUp({
       email,
       password: clave,
-      options: { data: { nombre, celular } }
+      options: { data: { nombre, celular, bio: $("bio").checked } }
     });
     $("btnRegistrar").disabled = false;
     if (error) { $("msg").textContent = enCastellano(error); return; }
+
+    // Guardar la foto elegida (solo si ya hay sesión; si algo falla, se puede cambiar después desde el Perfil)
+    if (avatar && data && data.session && data.user) {
+      try { await sb.from("choferes").update({ avatar }).eq("id", data.user.id); } catch (err) { /* sin foto por ahora */ }
+    }
+    try { localStorage.setItem("bioAutorizada", $("bio").checked ? "1" : "0"); } catch (err) {}
 
     // Si Supabase pide confirmar el email, no hay sesión todavía
     if (!data || !data.session) {
@@ -188,6 +269,21 @@ a{color:var(--acento)}
     $("clave").value = "";
     mostrar("vistaListo");
   });
+
+  armarPresets();
+  pintarAvatar();
+  $("nombre").addEventListener("input", () => { if (!avatar) pintarAvatar(); });
+  $("btnSelfie").addEventListener("click", () => $("archivoSelfie").click());
+  $("btnGaleria").addEventListener("click", () => $("archivoGaleria").click());
+  for (const id of ["archivoSelfie", "archivoGaleria"]) {
+    $(id).addEventListener("change", async () => {
+      const f = $(id).files && $(id).files[0];
+      $(id).value = "";
+      if (!f) return;
+      try { avatar = await reducirImagen(f); pintarAvatar(); }
+      catch (err) { $("msg").textContent = "No se pudo usar esa foto. Probá con otra."; }
+    });
+  }
 
   arrancar().catch((err) => {
     $("textoSinConfig").textContent = enCastellano(err);
