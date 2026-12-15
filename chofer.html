@@ -627,6 +627,7 @@ ol.pasos li{margin:0 0 12px}
     } else {
       const edad = Date.now() - t.getTime(), hora = t.toLocaleTimeString("es-AR", { hourCycle: "h23" });
       if (edad < 90000) { texto = "Llegando bien · última ubicación " + hora; bien = true; }
+      else if (edad < 20 * 60000) { texto = "Última ubicación " + hora + " (" + hace(edad) + ")"; bien = true; }   // auto quieto: Traccar manda poco
       else texto = "Última ubicación " + hora + " (" + hace(edad) + ") · revisá Traccar";
     }
     $("chipUbiTexto").textContent = texto;
