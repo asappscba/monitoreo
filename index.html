@@ -197,9 +197,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   }
 
   // ¿Cuántos milisegundos le quedan a este pasajero?
+  // La marca de un viaje terminado se vence sola 1 hora después de que terminó:
+  // así el mismo pasajero puede volver a viajar con el mismo QR sin hacer nada.
+  const HORAS_DE_GRACIA = 60 * 60 * 1000;
   function tiempoRestante() {
     let inicio = leerInicio();
-    if (!inicio) { inicio = Date.now(); guardarInicio(inicio); }
+    const vencida = inicio && Date.now() - inicio > MINUTOS_DE_VIAJE * 60 * 1000 + HORAS_DE_GRACIA;
+    if (!inicio || vencida) { inicio = Date.now(); guardarInicio(inicio); }
     return inicio + MINUTOS_DE_VIAJE * 60 * 1000 - Date.now();
   }
 
