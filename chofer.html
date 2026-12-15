@@ -1,70 +1,166 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-tema="oscuro">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Panel del chofer</title>
+<title>Tracking System</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0f1b2d">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-apple-180.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script>
+// El tema (claro u oscuro) se aplica antes de dibujar la página, para que no parpadee
+try {
+  var t = localStorage.getItem("tema") || (matchMedia("(prefers-color-scheme: light)").matches ? "claro" : "oscuro");
+  document.documentElement.dataset.tema = t;
+  if (t === "claro") document.querySelector('meta[name=theme-color]').content = "#eef2f8";
+} catch (e) {}
+</script>
 <style>
+/* ============================================================
+   COLORES: todo lo que cambia entre tema oscuro y claro está acá
+   ============================================================ */
 :root{
-  --fondo:#0f1b2d;      /* azul oscuro, igual que la página del pasajero */
-  --tarjeta:#16263d;    /* fondo de cada cuadro                         */
+  --fondo:#0f1b2d;       /* fondo general                     */
+  --tarjeta:#16263d;     /* fondo de cada cuadro              */
+  --campo:#0b1524;       /* fondo de los campos de texto      */
   --texto:#ffffff;
-  --acento:#22c55e;     /* verde de los botones                         */
-  --error:#f87171;      /* rojo de los mensajes de error                */
+  --suave:rgba(255,255,255,.72);
+  --borde:rgba(255,255,255,.2);
+  --vidrio:rgba(15,27,45,.8);   /* barra de arriba y botones flotantes */
+  --acento:#22c55e;      /* verde de los botones              */
+  --sobre-acento:#06240f;
+  --error:#f87171;
+  --alto-barra:52px;
+}
+[data-tema=claro]{
+  --fondo:#eef2f8; --tarjeta:#ffffff; --campo:#f3f6fb; --texto:#0f1b2d;
+  --suave:rgba(15,27,45,.7); --borde:rgba(15,27,45,.2); --vidrio:rgba(255,255,255,.88);
+  --acento:#16a34a; --sobre-acento:#ffffff; --error:#dc2626;
 }
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto);min-height:100vh}
-main{max-width:480px;margin:0 auto;padding:24px 16px 48px}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto)}
 h1{font-size:22px;line-height:1.2;margin:0 0 4px}
 h2{font-size:17px;line-height:1.3;margin:0 0 10px}
-.sub{margin:0 0 20px;opacity:.75;font-size:14px}
-.tarjeta{background:var(--tarjeta);border-radius:14px;padding:16px;margin-bottom:14px}
-label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
-label:first-of-type{margin-top:0}
-input{font:inherit;width:100%;min-height:44px;padding:8px 12px;border:1px solid rgba(255,255,255,.25);border-radius:10px;background:#0b1524;color:var(--texto)}
-input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
-.ayuda{font-size:13px;opacity:.7;margin:4px 0 0}
-button,.boton{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:600;min-height:44px;padding:10px 18px;border:0;border-radius:10px;background:var(--acento);color:#06240f;cursor:pointer;text-decoration:none;margin-top:12px}
-button.secundario,.boton.secundario{background:transparent;color:var(--texto);border:1px solid rgba(255,255,255,.35)}
+.sub{margin:0 0 16px;color:var(--suave);font-size:14px}
+a{color:var(--acento)}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--acento);outline-offset:2px}
+
+/* ---------- Pantallas simples (entrar, recuperar clave, espera) ---------- */
+.simple{position:fixed;inset:0;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:max(24px,env(safe-area-inset-top)) 16px 32px}
+.simple .caja{width:100%;max-width:420px;margin:auto 0}
+.marca{text-align:center;letter-spacing:3px;font-weight:800;font-size:20px;margin:8px 0 18px}
+.tarjeta{background:var(--tarjeta);border-radius:14px;padding:16px;margin-bottom:14px;border:1px solid var(--borde)}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+input{font:inherit;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--borde);border-radius:10px;background:var(--campo);color:var(--texto)}
+.ayuda{font-size:13px;color:var(--suave);margin:6px 0 0}
+button,.boton{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-weight:600;min-height:44px;padding:10px 18px;border:0;border-radius:10px;background:var(--acento);color:var(--sobre-acento);cursor:pointer;text-decoration:none;margin-top:12px}
+button.secundario,.boton.secundario{background:transparent;color:var(--texto);border:1px solid var(--borde)}
 button:disabled{opacity:.6;cursor:wait}
 .fila{display:flex;flex-wrap:wrap;gap:8px}
-.fila button,.fila .boton{flex:1 1 140px}
-.msg{min-height:1.5em;margin:8px 0 0;font-size:14px}
+.fila button,.fila .boton{flex:1 1 130px}
+.ancho{width:100%}
+.msg{min-height:1.4em;margin:8px 0 0;font-size:14px}
 .msg.ok{color:var(--acento)}
 .msg.mal{color:var(--error)}
-#codigo{background:#fff;border-radius:10px;padding:12px;width:min(100%,280px);margin:0 auto}
-#codigo svg{width:100%;height:auto;display:block}
-#direccion{display:block;font-size:12px;opacity:.7;word-break:break-all;margin-top:8px;text-align:center}
+.centrado{text-align:center}
+
+/* ---------- Botón de tema y botones redondos ---------- */
+.icono-btn{width:44px;height:44px;min-height:44px;padding:0;margin:0;border-radius:50%;background:transparent;color:var(--texto);border:0;display:inline-grid;place-items:center}
+.icono-btn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[data-tema=oscuro] .ico-luna{display:none}
+[data-tema=claro] .ico-sol{display:none}
+.tema-flotante{position:fixed;top:max(8px,env(safe-area-inset-top));right:8px;z-index:5;background:var(--vidrio);border:1px solid var(--borde)}
+
+/* ---------- Barra de arriba (menú, título, tema) ---------- */
+.barra{position:fixed;top:0;left:0;right:0;z-index:1000;height:calc(var(--alto-barra) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 4px 0;display:grid;grid-template-columns:52px 1fr 52px;align-items:center;justify-items:center;background:var(--vidrio);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--borde)}
+.barra .titulo{font-weight:800;letter-spacing:2px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- Mapa a pantalla completa ---------- */
+#mapaVista{position:fixed;inset:0;z-index:0;isolation:isolate}
+#mapa{position:absolute;inset:0;background:#dfe6ee}
+[data-tema=oscuro] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.92)}
+.leaflet-top.leaflet-right{top:calc(var(--alto-barra) + env(safe-area-inset-top))}
+.leaflet-control-attribution{font-size:10px}
+#avisoMapa{position:absolute;top:calc(var(--alto-barra) + env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);z-index:900;max-width:86%;text-align:center;font-size:13px;padding:6px 12px;border-radius:8px;background:var(--vidrio);border:1px solid var(--borde)}
+
+/* Los 4 botones de la central, flotando abajo (siempre bloqueados) */
+.controles{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:900;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.control{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:64px;min-height:64px;margin:0;padding:6px 2px;border:1px solid var(--borde);border-radius:6px;background:var(--vidrio);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:var(--texto);font-size:11px;font-weight:700;letter-spacing:.3px;opacity:.85;cursor:not-allowed;position:relative}
+.control .ico{font-size:20px;line-height:1}
+.control .candado{position:absolute;top:2px;right:4px;font-size:10px}
+
+/* Leyenda chica arriba de los botones */
+.chip{position:absolute;left:8px;bottom:calc(8px + env(safe-area-inset-bottom) + 64px + 8px);z-index:900;max-width:min(86%,340px);font-size:12px;line-height:1.35;padding:6px 10px;border-radius:8px;background:var(--vidrio);border:1px solid var(--borde)}
+.chip .linea{display:flex;align-items:center;gap:6px}
+.chip .punto{width:9px;height:9px;border-radius:50%;flex:none;background:var(--suave)}
+.chip .ok .punto{background:var(--acento)}
+.chip .mal .punto{background:var(--error)}
+.chip #chipVisto{margin-top:2px;color:var(--suave)}
+.chip #chipVisto.mira{color:var(--acento);font-weight:700}
+#btnCentrar{position:absolute;right:8px;bottom:calc(8px + env(safe-area-inset-bottom) + 64px + 8px);z-index:900;margin:0;width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;background:var(--vidrio);color:var(--texto);border:1px solid var(--borde);font-size:20px}
+
+/* ---------- Pantallas que se abren desde el menú ---------- */
+.pantalla{position:fixed;left:0;right:0;bottom:0;top:calc(var(--alto-barra) + env(safe-area-inset-top));z-index:950;overflow:auto;background:var(--fondo);padding:16px 14px calc(32px + env(safe-area-inset-bottom))}
+.pantalla .contenido{max-width:560px;margin:0 auto}
+#pantalla_consola .contenido{max-width:1100px}
+.listas{display:grid;grid-template-columns:1fr;gap:14px}
+@media (min-width:900px){ .listas{grid-template-columns:repeat(3,1fr);align-items:start} .tarjeta.consola-cab{display:flex;gap:16px;align-items:center;flex-wrap:wrap} }
 .lista{list-style:none;margin:0;padding:0}
-.lista li{border-top:1px solid rgba(255,255,255,.12);padding:12px 0}
+.lista li{border-top:1px solid var(--borde);padding:12px 0}
 .lista li:first-child{border-top:0;padding-top:4px}
 .lista .quien{font-weight:600}
-.lista .dato{font-size:14px;opacity:.8;word-break:break-all}
+.lista .dato{font-size:14px;color:var(--suave);word-break:break-all}
 .lista .dato a{color:var(--texto)}
 .lista button{margin-top:8px;min-height:40px;padding:8px 14px}
-#estadoUbi{font-size:14px;margin:8px 0 0}
-#estadoUbi.ok{color:var(--acento)}
-#estadoUbi.mal{color:var(--error)}
-.dato-copia{display:block;font-size:13px;background:#0b1524;border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:8px 10px;word-break:break-all;margin:4px 0 0;user-select:all}
+.vacio{font-size:14px;color:var(--suave);margin:0}
+#msgConsola:empty{display:none}
+.contador{display:inline-block;min-width:24px;padding:0 7px;border-radius:12px;background:var(--acento);color:var(--sobre-acento);font-size:13px;text-align:center;margin-left:6px}
+#linkRegistro{display:block;font-size:13px;color:var(--suave);word-break:break-all;margin-top:4px}
+
+/* ---------- Menú lateral ---------- */
+#velo{position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.55)}
+#cajon{position:fixed;top:0;bottom:0;left:0;width:min(82vw,320px);z-index:1200;background:var(--tarjeta);border-right:1px solid var(--borde);transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overflow:auto}
+#cajon.abierto{transform:none}
+@media (prefers-reduced-motion:reduce){#cajon{transition:none}}
+.cajon-cab{display:flex;gap:12px;align-items:center;padding:18px 16px;border-bottom:1px solid var(--borde)}
+.cajon-cab strong{display:block;line-height:1.2}
+.cajon-cab small{color:var(--suave);word-break:break-all}
+#cajon a.item,#cajon button.item{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;margin:0;padding:12px 18px;border:0;border-radius:0;background:transparent;color:var(--texto);font:inherit;font-weight:600;text-align:left;text-decoration:none;justify-content:flex-start}
+#cajon .item:hover{background:rgba(127,127,127,.14)}
+#cajon .sep{height:1px;background:var(--borde);margin:6px 0}
+
+/* ---------- Foto de perfil ---------- */
+.avatar{width:44px;height:44px;flex:none;border-radius:50%;overflow:hidden;background:var(--acento);color:var(--sobre-acento);display:grid;place-items:center;font-weight:800;font-size:20px}
+.avatar.grande{width:96px;height:96px;font-size:40px}
+.avatar img,.avatar svg{width:100%;height:100%;display:block;object-fit:cover}
+.av-wrap{position:relative;width:96px;margin:0 auto 10px}
+.lapiz{position:absolute;right:-6px;bottom:-2px;width:34px;height:34px;min-height:34px;margin:0;padding:0;border-radius:50%;font-size:16px;background:var(--tarjeta);color:var(--texto);border:1px solid var(--borde)}
+.rejilla{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:8px 0 4px}
+.rejilla button{margin:0;padding:0;min-height:0;aspect-ratio:1;border-radius:50%;overflow:hidden;border:3px solid transparent;background:transparent}
+.rejilla button.elegido{border-color:var(--acento)}
+.rejilla button svg{width:100%;height:100%;display:block}
+
+/* ---------- Conectar Traccar ---------- */
+ol.pasos{margin:8px 0 0;padding-left:22px}
+ol.pasos li{margin:0 0 12px}
+.dato-copia{display:block;font-size:13px;background:var(--campo);border:1px solid var(--borde);border-radius:8px;padding:8px 10px;word-break:break-all;margin:6px 0 0;user-select:all}
 #estadoTraccar{font-size:14px;margin:10px 0 0}
 #estadoTraccar.ok{color:var(--acento)}
 #estadoTraccar.mal{color:var(--error)}
-.vacio{font-size:14px;opacity:.7;margin:0}
-.contador{display:inline-block;min-width:24px;padding:0 7px;border-radius:12px;background:var(--acento);color:#06240f;font-size:13px;text-align:center;margin-left:6px}
-#linkRegistro{display:block;font-size:13px;opacity:.8;word-break:break-all;margin-top:4px}
-[hidden]{display:none!important}
 
-/* Hoja que sale en la impresora: solo el QR grande */
+/* ---------- Hoja que sale en la impresora: solo el QR grande ---------- */
+#codigo{background:#fff;border-radius:10px;padding:12px;width:min(100%,280px);margin:0 auto}
+#codigo svg{width:100%;height:auto;display:block}
+#direccion{display:block;font-size:12px;color:var(--suave);word-break:break-all;margin-top:8px;text-align:center}
 #hoja{display:none}
 @media print{
-  body{background:#fff;color:#111}
-  main{display:none}
+  html,body{overflow:visible!important;height:auto!important;background:#fff!important;color:#111!important}
+  body>*:not(#hoja){display:none!important}
   #hoja{display:block;text-align:center;padding:24px 0}
   #hoja h2{font-size:28px;margin:0 0 6px}
   #hoja p{font-size:17px;margin:0 0 20px}
@@ -74,150 +170,271 @@ button:disabled{opacity:.6;cursor:wait}
 </style>
 </head>
 <body>
-<main>
 
-  <!-- Mientras arranca -->
-  <section id="vistaCargando">
-    <h1>Panel del chofer</h1>
-    <p class="sub">Cargando…</p>
-  </section>
+<!-- Mientras arranca -->
+<section id="vistaCargando" class="simple"><div class="caja centrado"><div class="marca">TRACKING SYSTEM</div><p class="sub">Cargando…</p></div></section>
 
-  <!-- Si falta pegar los datos en config.js -->
-  <section id="vistaSinConfig" hidden>
-    <h1>Falta un paso</h1>
-    <div class="tarjeta">
-      <p id="textoSinConfig">Todavía no pegaste la dirección y la clave de Supabase en el archivo config.js.</p>
-    </div>
-  </section>
+<!-- Si falta pegar los datos en config.js -->
+<section id="vistaSinConfig" class="simple" hidden>
+  <div class="caja">
+    <div class="marca">TRACKING SYSTEM</div>
+    <div class="tarjeta"><p id="textoSinConfig">Todavía no pegaste la dirección y la clave de Supabase en el archivo config.js.</p></div>
+  </div>
+</section>
 
-  <!-- 1) Entrar -->
-  <section id="vistaLogin" hidden>
-    <h1>Panel del chofer</h1>
-    <p class="sub">Entrá con el email y la contraseña de tu cuenta.</p>
+<!-- 1) Entrar -->
+<section id="vistaLogin" class="simple" hidden>
+  <button type="button" class="icono-btn btn-tema tema-flotante" aria-label="Cambiar entre tema claro y oscuro">
+    <svg class="ico-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg class="ico-luna" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+  </button>
+  <div class="caja">
+    <div class="marca">TRACKING SYSTEM</div>
+    <p class="sub centrado">Entrá con el email y la clave de tu cuenta.</p>
     <form id="formLogin" class="tarjeta">
       <label for="email">Email</label>
       <input id="email" type="email" autocomplete="username" required>
-      <label for="clave">Contraseña</label>
+      <label for="clave">Clave</label>
       <input id="clave" type="password" autocomplete="current-password" required>
-      <button id="btnEntrar" type="submit">Entrar</button>
+      <button id="btnEntrar" type="submit" class="ancho">Entrar</button>
       <p id="msgLogin" class="msg mal" role="status"></p>
+      <p class="centrado" style="margin:4px 0 0"><a href="#" id="linkRecuperar">Olvidé mi clave / quiero cambiarla</a></p>
     </form>
-    <p class="ayuda">¿Todavía no tenés cuenta? <a href="registro.html" style="color:var(--acento)">Registrate acá</a></p>
-  </section>
+    <a class="boton secundario ancho" href="registro.html" style="margin-top:0">Crear cuenta nueva</a>
+  </div>
+</section>
 
-  <!-- 1b) Cuenta pendiente o dada de baja -->
-  <section id="vistaEspera" hidden>
-    <h1 id="tituloEspera">Tu cuenta está pendiente</h1>
-    <p class="sub" id="cuentaEspera"></p>
+<!-- 1b) Recuperar o cambiar la clave por mail -->
+<section id="vistaRecuperar" class="simple" hidden>
+  <div class="caja">
+    <div class="marca">TRACKING SYSTEM</div>
+    <form id="formRecuperar" class="tarjeta">
+      <h2>Cambiar mi clave</h2>
+      <p class="ayuda" style="margin-top:0">Escribí tu email y te mandamos un link para elegir una clave nueva. A veces el mail tarda unos minutos o cae en Spam.</p>
+      <label for="emailRecuperar">Email</label>
+      <input id="emailRecuperar" type="email" autocomplete="username" required>
+      <button id="btnRecuperar" type="submit" class="ancho">Enviarme el link</button>
+      <p id="msgRecuperar" class="msg" role="status"></p>
+    </form>
+    <button type="button" id="btnVolverLogin" class="secundario ancho" style="margin-top:0">Volver</button>
+  </div>
+</section>
+
+<!-- 1c) Elegir la clave nueva (se llega desde el link del mail) -->
+<section id="vistaClaveNueva" class="simple" hidden>
+  <div class="caja">
+    <div class="marca">TRACKING SYSTEM</div>
+    <form id="formClaveNueva" class="tarjeta">
+      <h2>Elegí tu clave nueva</h2>
+      <label for="claveNueva2">Clave nueva</label>
+      <input id="claveNueva2" type="password" minlength="8" autocomplete="new-password" required>
+      <p class="ayuda">Mínimo 8 letras o números.</p>
+      <button id="btnClaveNueva" type="submit" class="ancho">Guardar y entrar</button>
+      <p id="msgClaveNueva" class="msg" role="status"></p>
+    </form>
+  </div>
+</section>
+
+<!-- 1d) Cuenta pendiente o dada de baja -->
+<section id="vistaEspera" class="simple" hidden>
+  <div class="caja">
+    <div class="marca">TRACKING SYSTEM</div>
+    <h1 id="tituloEspera" class="centrado">Tu cuenta está pendiente</h1>
+    <p class="sub centrado" id="cuentaEspera"></p>
     <div class="tarjeta">
-      <p id="textoEspera">Ya te registraste. Falta que el administrador autorice tu cuenta. Cuando lo haga, vas a ver acá tu QR.</p>
+      <p id="textoEspera">Ya te registraste. Falta que el administrador autorice tu cuenta. Cuando lo haga, vas a ver acá el mapa.</p>
       <div class="fila">
         <button id="btnRevisar" type="button">Revisar de nuevo</button>
         <button id="btnSalir2" type="button" class="secundario">Salir</button>
       </div>
       <p id="msgEspera" class="msg" role="status"></p>
     </div>
-  </section>
+  </div>
+</section>
 
-  <!-- 2) Panel -->
-  <section id="vistaPanel" hidden>
-    <h1 id="saludo">Hola</h1>
-    <p class="sub" id="cuenta"></p>
+<!-- 2) La app: mapa a pantalla completa + menú -->
+<div id="vistaApp" hidden>
 
-    <div class="tarjeta" id="cajaTraccar">
-      <h2>Ubicación del auto con Traccar</h2>
-      <p class="ayuda" style="margin-top:0">Instalá la app <strong>Traccar Client</strong> en el celular del auto y cargale estos dos datos. Queda andando en segundo plano aunque uses Uber. <strong>El pasajero nunca ve tu ubicación.</strong></p>
-      <div id="datosTraccar" hidden>
-        <label>Dirección del servidor</label>
-        <code id="urlTraccar" class="dato-copia"></code>
-        <button id="btnCopiarUrl" type="button" class="secundario">Copiar dirección</button>
-        <label>Identificador del dispositivo (tu código secreto)</label>
-        <code id="codigoTraccar" class="dato-copia"></code>
-        <div class="fila">
-          <button id="btnCopiarCodigo" type="button" class="secundario">Copiar código</button>
-          <button id="btnNuevoCodigo" type="button" class="secundario">Cambiar código</button>
+  <div id="mapaVista">
+    <div id="mapa" role="img" aria-label="Mapa con tu ubicación"></div>
+    <div id="avisoMapa" hidden></div>
+    <button id="btnCentrar" type="button" aria-label="Volver a mi ubicación" hidden>◎</button>
+
+    <div class="chip" aria-live="polite">
+      <div id="chipUbi" class="linea mal"><span class="punto" aria-hidden="true"></span><span id="chipUbiTexto">Buscando…</span></div>
+      <div id="chipVisto" hidden></div>
+    </div>
+
+    <div class="controles" aria-label="Controles de la central de monitoreo">
+      <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">⚠️</span>ALERTA</button>
+      <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">🎧</span>ESCUCHAR</button>
+      <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">⛔</span>PARAR MOTOR</button>
+      <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">🆘</span>SOS</button>
+    </div>
+  </div>
+
+  <header class="barra">
+    <button id="btnMenu" type="button" class="icono-btn" aria-label="Abrir el menú">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <button id="btnAtras" type="button" class="icono-btn" aria-label="Volver al mapa" hidden>
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div id="tituloBarra" class="titulo">TRACKING SYSTEM</div>
+    <button type="button" class="icono-btn btn-tema" aria-label="Cambiar entre tema claro y oscuro">
+      <svg class="ico-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="ico-luna" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </header>
+
+  <!-- Menú lateral -->
+  <div id="velo" hidden></div>
+  <nav id="cajon" aria-label="Menú">
+    <div class="cajon-cab">
+      <div class="avatar" id="avMenu"></div>
+      <div><strong id="menuNombre">Chofer</strong><small id="menuEmail"></small></div>
+    </div>
+    <a class="item" href="#perfil"><span aria-hidden="true">👤</span> Perfil</a>
+    <a class="item" href="#traccar"><span aria-hidden="true">📡</span> Conectar Traccar</a>
+    <a class="item" href="#qr"><span aria-hidden="true">🔳</span> Mi QR</a>
+    <a class="item" id="menuConsola" href="#consola" hidden><span aria-hidden="true">🛡️</span> Consola de choferes</a>
+    <div class="sep"></div>
+    <button class="item" id="menuSalir" type="button"><span aria-hidden="true">🚪</span> Salir</button>
+  </nav>
+
+  <!-- Perfil -->
+  <section id="pantalla_perfil" class="pantalla" hidden>
+    <div class="contenido">
+      <div id="perfilLectura" class="tarjeta centrado">
+        <div class="av-wrap">
+          <div class="avatar grande" id="avPerfil"></div>
+          <button id="btnLapiz" type="button" class="lapiz" aria-label="Editar mis datos">✏️</button>
         </div>
-        <p class="ayuda">No compartas este código: es distinto del QR, que es público. Si se te filtra, tocá <strong>Cambiar código</strong> y cargá el nuevo en Traccar.</p>
+        <h2 id="perfNombre" style="margin:0"></h2>
+        <p class="sub" id="perfEmail" style="margin:2px 0 0"></p>
+        <p class="sub" id="perfCelular" style="margin:2px 0 8px"></p>
+        <button id="btnEditarPerfil" type="button" class="secundario">✏️ Editar mis datos</button>
       </div>
-      <p id="estadoTraccar" role="status">Cargando…</p>
-      <p id="msgTraccar" class="msg" role="status"></p>
+
+      <form id="formPerfil" class="tarjeta" hidden>
+        <h2>Editar mis datos</h2>
+        <div class="av-wrap" style="margin-bottom:4px"><div class="avatar grande" id="avEdicion"></div></div>
+        <p class="ayuda centrado">Elegí una imagen o usá una foto tuya:</p>
+        <div id="rejillaAvatares" class="rejilla"></div>
+        <div class="fila">
+          <button id="btnSelfie" type="button" class="secundario">📷 Selfie</button>
+          <button id="btnGaleria" type="button" class="secundario">🖼️ Galería</button>
+          <button id="btnQuitarFoto" type="button" class="secundario">Quitar foto</button>
+        </div>
+        <input id="archivoSelfie" type="file" accept="image/*" capture="user" hidden>
+        <input id="archivoGaleria" type="file" accept="image/*" hidden>
+        <label for="nombre">Nombre y apellido</label>
+        <input id="nombre" type="text" maxlength="60" autocomplete="name">
+        <label for="celular">Celular</label>
+        <input id="celular" type="tel" inputmode="tel" maxlength="25" autocomplete="tel">
+        <p class="ayuda">Nombre y celular los ven vos y el administrador. El pasajero no los ve.</p>
+        <div class="fila">
+          <button id="btnGuardarPerfil" type="submit">Guardar</button>
+          <button id="btnCancelarPerfil" type="button" class="secundario">Cancelar</button>
+        </div>
+        <p id="msgPerfil" class="msg" role="status"></p>
+      </form>
+
+      <form id="formClave" class="tarjeta">
+        <h2>Cambiar clave</h2>
+        <label for="claveNueva">Clave nueva</label>
+        <input id="claveNueva" type="password" minlength="8" autocomplete="new-password" required>
+        <p class="ayuda">Mínimo 8 letras o números.</p>
+        <button id="btnClave" type="submit" class="secundario">Cambiar clave</button>
+        <p id="msgClave" class="msg" role="status"></p>
+      </form>
+
+      <section id="cajaInstalar" class="tarjeta" hidden>
+        <h2>Tenelo como app</h2>
+        <p class="ayuda" style="margin-top:0">Instalalo y te queda un ícono en el celular, como cualquier app.</p>
+        <button id="btnInstalar" type="button">Instalar app</button>
+      </section>
     </div>
-
-    <div class="tarjeta" id="cajaUbi">
-      <h2>Ubicación desde esta página (respaldo)</h2>
-      <p class="ayuda" style="margin-top:0">Alternativa a Traccar: manda la ubicación solo mientras esta página se mantiene abierta, y el celular suele cortarla en segundo plano. Si usás Traccar, dejala apagada.</p>
-      <button id="btnUbi" type="button">Activar ubicación del auto</button>
-      <p id="estadoUbi" role="status">Apagada.</p>
-      <p class="ayuda">Si en el celular se corta sola: en <strong>Ajustes &gt; Aplicaciones</strong> buscá esta app y poné la batería en <strong>Sin restricciones</strong>.</p>
-    </div>
-
-    <form id="formConfig" class="tarjeta">
-      <h2>Mi configuración</h2>
-      <label for="minutos">Minutos del QR</label>
-      <input id="minutos" type="number" inputmode="numeric" min="1" max="600" step="1" required>
-      <p class="ayuda">Cuánto tiempo puede ver el mapa cada pasajero desde que escanea. Entre 1 y 600.</p>
-      <label for="nombre">Tu nombre</label>
-      <input id="nombre" type="text" maxlength="60" autocomplete="name">
-      <label for="celular">Tu celular</label>
-      <input id="celular" type="tel" inputmode="tel" maxlength="25" autocomplete="tel">
-      <p class="ayuda">Nombre y celular los ven vos y el administrador. El pasajero no los ve.</p>
-      <button id="btnGuardar" type="submit">Guardar</button>
-      <p id="msgConfig" class="msg" role="status"></p>
-    </form>
-
-    <div class="tarjeta">
-      <h2>Mi QR</h2>
-      <div id="codigo"></div>
-      <small id="direccion"></small>
-      <div class="fila">
-        <button id="btnImprimir" type="button">Imprimir QR</button>
-        <a id="btnProbar" class="boton secundario" target="_blank" rel="noopener">Probar como pasajero</a>
-      </div>
-      <p class="ayuda">"Probar" abre la página del pasajero. Para que te vuelva a contar el tiempo desde cero, agregale #reiniciar al final de la dirección.</p>
-    </div>
-
-    <!-- Consola: solo aparece si sos el administrador (la base de datos lo controla) -->
-    <section id="consola" class="tarjeta" hidden>
-      <h2>Consola de choferes</h2>
-
-      <p class="ayuda" style="margin-top:0">Link para que se registren:</p>
-      <small id="linkRegistro"></small>
-      <div class="fila">
-        <button id="btnCompartir" type="button">Compartir link</button>
-        <button id="btnActualizar" type="button" class="secundario">Actualizar lista</button>
-      </div>
-      <p id="msgConsola" class="msg" role="status"></p>
-
-      <h2 style="margin-top:14px">Pendientes <span id="nPendientes" class="contador">0</span></h2>
-      <ul id="listaPendientes" class="lista"></ul>
-
-      <h2 style="margin-top:14px">Activos</h2>
-      <ul id="listaActivos" class="lista"></ul>
-
-      <h2 style="margin-top:14px">Dados de baja</h2>
-      <ul id="listaBaja" class="lista"></ul>
-    </section>
-
-    <form id="formClave" class="tarjeta">
-      <h2>Cambiar contraseña</h2>
-      <label for="claveNueva">Contraseña nueva</label>
-      <input id="claveNueva" type="password" minlength="8" autocomplete="new-password" required>
-      <p class="ayuda">Mínimo 8 letras o números.</p>
-      <button id="btnClave" type="submit" class="secundario">Cambiar contraseña</button>
-      <p id="msgClave" class="msg" role="status"></p>
-    </form>
-
-    <button id="btnSalir" type="button" class="secundario">Salir</button>
   </section>
 
-  <!-- Aparece solo si el celular permite instalar la app y todavía no está instalada -->
-  <section id="cajaInstalar" class="tarjeta" hidden>
-    <h2>Tenelo como app</h2>
-    <p class="ayuda">Instalalo y te queda un ícono en el celular, como cualquier app.</p>
-    <button id="btnInstalar" type="button">Instalar app</button>
+  <!-- Conectar Traccar -->
+  <section id="pantalla_traccar" class="pantalla" hidden>
+    <div class="contenido">
+      <div class="tarjeta">
+        <h2>Conectar Traccar</h2>
+        <p class="ayuda" style="margin-top:0">Traccar Client es una app gratis que manda la ubicación de tu auto aunque uses Uber. <strong>El pasajero nunca ve tu ubicación:</strong> solo se usa para chequear que esté cerca del auto.</p>
+
+        <div id="datosTraccar" hidden>
+          <ol class="pasos">
+            <li>Instalá <strong>Traccar Client</strong> desde Play Store en el celular del auto y abrila.</li>
+            <li>Entrá a <strong>Ajustes</strong>.</li>
+            <li>En <strong>Identificador del dispositivo</strong> pegá tu código secreto:
+              <code id="codigoTraccar" class="dato-copia"></code>
+              <div class="fila"><button id="btnCopiarCodigo" type="button" class="secundario">Copiar código</button><button id="btnNuevoCodigo" type="button" class="secundario">Cambiar código</button></div>
+            </li>
+            <li>En <strong>URL del servidor</strong> pegá esta dirección:
+              <code id="urlTraccar" class="dato-copia"></code>
+              <button id="btnCopiarUrl" type="button" class="secundario">Copiar dirección</button>
+            </li>
+            <li>Poné <strong>Precisión de la ubicación</strong> en <strong>Alta</strong>, el <strong>Intervalo de envío en reposo</strong> en <strong>60</strong> y la <strong>Distancia</strong> en <strong>30</strong>. Lo demás, como viene.</li>
+            <li>Volvé a la pantalla principal de Traccar y prendé el servicio. Tiene que aparecer un aviso fijo en la barra de notificaciones.</li>
+            <li>En los ajustes del celular: <strong>Aplicaciones &gt; Traccar Client &gt; Batería &gt; Sin restricciones</strong>.</li>
+            <li>Volvé acá: tiene que decir <strong>Llegando bien</strong>.</li>
+          </ol>
+          <p class="ayuda"><strong>No compartas el código</strong> ni lo muestres en capturas: es distinto del QR, que es público. Si se te filtra, tocá <strong>Cambiar código</strong> y cargá el nuevo en Traccar.</p>
+        </div>
+        <p id="estadoTraccar" role="status">Cargando…</p>
+        <p id="msgTraccar" class="msg" role="status"></p>
+      </div>
+    </div>
   </section>
 
-</main>
+  <!-- Mi QR -->
+  <section id="pantalla_qr" class="pantalla" hidden>
+    <div class="contenido">
+      <div class="tarjeta">
+        <h2>Mi QR</h2>
+        <div id="codigo"></div>
+        <small id="direccion"></small>
+        <div class="fila">
+          <button id="btnImprimir" type="button">Imprimir QR</button>
+          <a id="btnProbar" class="boton secundario" target="_blank" rel="noopener">Probar como pasajero</a>
+        </div>
+        <p class="ayuda">"Probar como pasajero" abre la página que ve el pasajero. Si ya la probaste y querés empezar de cero, agregale <strong>#reiniciar</strong> al final de la dirección.</p>
+      </div>
+      <form id="formMinutos" class="tarjeta">
+        <h2>Validez del QR</h2>
+        <label for="minutos">Minutos</label>
+        <input id="minutos" type="number" inputmode="numeric" min="1" max="600" step="1" required>
+        <p class="ayuda">Cuánto tiempo puede ver el mapa cada pasajero desde que escanea. Entre 1 y 600.</p>
+        <button id="btnGuardarMinutos" type="submit">Guardar</button>
+        <p id="msgMinutos" class="msg" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- Consola de choferes: solo aparece si sos el administrador (la base de datos lo controla) -->
+  <section id="pantalla_consola" class="pantalla" hidden>
+    <div class="contenido">
+      <div class="tarjeta consola-cab">
+        <div>
+          <p class="ayuda" style="margin:0">Link para que se registren:</p>
+          <small id="linkRegistro"></small>
+        </div>
+        <div class="fila" style="margin-left:auto">
+          <button id="btnCompartir" type="button">Compartir link</button>
+          <button id="btnActualizar" type="button" class="secundario">Actualizar lista</button>
+        </div>
+        <p id="msgConsola" class="msg" role="status" style="flex-basis:100%;margin:0"></p>
+      </div>
+      <div class="listas">
+        <div class="tarjeta"><h2>Pendientes <span id="nPendientes" class="contador">0</span></h2><ul id="listaPendientes" class="lista"></ul></div>
+        <div class="tarjeta"><h2>Activos</h2><ul id="listaActivos" class="lista"></ul></div>
+        <div class="tarjeta"><h2>Dados de baja</h2><ul id="listaBaja" class="lista"></ul></div>
+      </div>
+    </div>
+  </section>
+</div>
 
 <!-- Lo único que sale impreso -->
 <div id="hoja" aria-hidden="true">
@@ -226,6 +443,7 @@ button:disabled{opacity:.6;cursor:wait}
   <div id="hojaCodigo"></div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
@@ -233,10 +451,11 @@ button:disabled{opacity:.6;cursor:wait}
 {
   const $ = (id) => document.getElementById(id);
   const CONFIG = window.CONFIG || {};
-  let sb = null, usuario = null;
+  let sb = null, usuario = null, perfil = null, esAdmin = false;
 
-  function mostrar(cual) {
-    for (const v of ["vistaCargando", "vistaSinConfig", "vistaLogin", "vistaEspera", "vistaPanel"]) $(v).hidden = v !== cual;
+  const VISTAS = ["vistaCargando", "vistaSinConfig", "vistaLogin", "vistaRecuperar", "vistaClaveNueva", "vistaEspera", "vistaApp"];
+  function mostrarVista(cual) {
+    for (const v of VISTAS) $(v).hidden = v !== cual;
   }
 
   function mensaje(id, texto, bien) {
@@ -248,17 +467,295 @@ button:disabled{opacity:.6;cursor:wait}
   // Traduce los errores más comunes de Supabase
   function enCastellano(error) {
     const m = String((error && error.message) || error || "");
-    if (/invalid login credentials/i.test(m)) return "Email o contraseña incorrectos.";
+    if (/invalid login credentials/i.test(m)) return "Email o clave incorrectos.";
     if (/email not confirmed/i.test(m)) return "Esa cuenta todavía no está confirmada.";
-    if (/password should be at least|weak password/i.test(m)) return "La contraseña es muy corta o muy fácil.";
-    if (/different from the old password/i.test(m)) return "La contraseña nueva tiene que ser distinta de la anterior.";
+    if (/password should be at least|weak password/i.test(m)) return "La clave es muy corta o muy fácil.";
+    if (/different from the old password/i.test(m)) return "La clave nueva tiene que ser distinta de la anterior.";
     if (/failed to fetch|network/i.test(m)) return "No hay conexión. Revisá internet y probá de nuevo.";
+    if (/rate limit|too many/i.test(m)) return "Hubo muchos intentos. Esperá unos minutos y probá de nuevo.";
     if (/solo el administrador/i.test(m)) return "Esto lo puede hacer solo el administrador.";
     if (/darte de baja a vos/i.test(m)) return "No te podés dar de baja a vos mismo.";
+    if (/avatar/i.test(m)) return "Para guardar la foto falta correr el archivo sql/5-panel.sql en Supabase.";
     return "Algo falló: " + m;
   }
 
-  // La dirección que va adentro del QR: la página del pasajero con tu código
+  // ---------- Tema claro / oscuro ----------
+  function aplicarTema(t) {
+    document.documentElement.dataset.tema = t;
+    try { localStorage.setItem("tema", t); } catch (e) {}
+    const m = document.querySelector("meta[name=theme-color]");
+    if (m) m.content = t === "claro" ? "#eef2f8" : "#0f1b2d";
+  }
+  for (const b of document.querySelectorAll(".btn-tema")) {
+    b.addEventListener("click", () => aplicarTema(document.documentElement.dataset.tema === "claro" ? "oscuro" : "claro"));
+  }
+
+  // ---------- Fotos e imágenes de perfil ----------
+  const AVATARES = {
+    hombre:  '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#3b82f6"/><path d="M10 64c0-14 10-22 22-22s22 8 22 22z" fill="#1e3a8a"/><circle cx="32" cy="27" r="12" fill="#fcd9b6"/><path d="M20 26c0-10 6-14 12-14s12 4 12 14c-3-5-8-6-12-6s-9 1-12 6z" fill="#3b2314"/></svg>',
+    mujer:   '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#ec4899"/><ellipse cx="32" cy="32" rx="16" ry="20" fill="#5b2a86"/><path d="M10 64c0-14 10-22 22-22s22 8 22 22z" fill="#9d174d"/><circle cx="32" cy="28" r="11" fill="#fcd9b6"/><path d="M20 28c0-9 5-13 12-13s12 4 12 13c-4-4-8-5-12-5s-8 1-12 5z" fill="#5b2a86"/></svg>',
+    auto:    '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#22c55e"/><path d="M10 40l5-12c1-3 3-4 6-4h22c3 0 5 1 6 4l5 12v8H10z" fill="#fff"/><path d="M19 29h26l3 8H16z" fill="#93c5fd"/><circle cx="21" cy="48" r="6" fill="#111827"/><circle cx="43" cy="48" r="6" fill="#111827"/></svg>',
+    flor:    '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#fbbf24"/><g fill="#ec4899"><circle cx="32" cy="16" r="9"/><circle cx="32" cy="48" r="9"/><circle cx="16" cy="32" r="9"/><circle cx="48" cy="32" r="9"/></g><circle cx="32" cy="32" r="8" fill="#facc15" stroke="#b45309" stroke-width="2"/></svg>',
+    volante: '<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#475569"/><circle cx="32" cy="32" r="20" fill="none" stroke="#fff" stroke-width="6"/><circle cx="32" cy="32" r="5" fill="#fff"/><path d="M12 34h15M37 34h15M32 37v17" stroke="#fff" stroke-width="5"/></svg>',
+    estrella:'<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#8b5cf6"/><path d="M32 10l6.5 14 15 1.5-11.3 10 3.3 15L32 42.5 18.5 50.5l3.3-15L10.5 25.5l15-1.5z" fill="#fde047"/></svg>'
+  };
+  const FOTO_VALIDA = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+
+  // "valor" es una foto (data:image/...), una imagen preelegida ("preset:auto") o vacío (inicial del nombre)
+  function pintarAvatar(el, valor, nombre) {
+    el.replaceChildren();
+    if (typeof valor === "string" && FOTO_VALIDA.test(valor)) {
+      const i = document.createElement("img");
+      i.alt = "";
+      i.src = valor;
+      el.appendChild(i);
+      return;
+    }
+    const m = /^preset:(\w+)$/.exec(valor || "");
+    if (m && Object.prototype.hasOwnProperty.call(AVATARES, m[1])) { el.innerHTML = AVATARES[m[1]]; return; }
+    el.textContent = ((nombre || "").trim().charAt(0) || "?").toUpperCase();
+  }
+
+  // Achica la foto a 160x160 (recortada al centro) para que pese poco
+  function reducirImagen(archivo) {
+    return new Promise((listo, mal) => {
+      const url = URL.createObjectURL(archivo), img = new Image();
+      img.onload = () => {
+        const lado = Math.min(img.width, img.height), c = document.createElement("canvas");
+        c.width = c.height = 160;
+        c.getContext("2d").drawImage(img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, 0, 0, 160, 160);
+        URL.revokeObjectURL(url);
+        listo(c.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); mal(new Error("No se pudo leer la imagen")); };
+      img.src = url;
+    });
+  }
+
+  // ---------- Navegación entre pantallas (con el botón "atrás" del celular) ----------
+  const PANTALLAS = { perfil: "Perfil", traccar: "Conectar Traccar", qr: "Mi QR", consola: "Consola de choferes" };
+  const tiene = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+  function abrirCajon() { $("cajon").classList.add("abierto"); $("velo").hidden = false; }
+  function cerrarCajon() { $("cajon").classList.remove("abierto"); $("velo").hidden = true; }
+  $("btnMenu").addEventListener("click", abrirCajon);
+  $("velo").addEventListener("click", cerrarCajon);
+  $("btnAtras").addEventListener("click", () => { location.hash = ""; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarCajon(); });
+
+  function enrutar() {
+    if (!usuario || $("vistaApp").hidden) return;
+    let h = location.hash.slice(1);
+    if (!tiene(PANTALLAS, h) || (h === "consola" && !esAdmin)) h = "";
+    for (const p in PANTALLAS) $("pantalla_" + p).hidden = p !== h;
+    $("btnMenu").hidden = h !== "";
+    $("btnAtras").hidden = h === "";
+    $("tituloBarra").textContent = h ? PANTALLAS[h] : "TRACKING SYSTEM";
+    cerrarCajon();
+    if (h === "" && mapa) setTimeout(() => mapa.invalidateSize(), 60);
+    if (h === "consola") cargarConsola();
+    if (h === "" || h === "traccar") traerEstado();
+  }
+  window.addEventListener("hashchange", enrutar);
+  $("cajon").addEventListener("click", (e) => { if (e.target.closest("a.item")) cerrarCajon(); });
+
+  // ---------- El mapa (tu ubicación, a pantalla completa) ----------
+  let mapa = null, marcador = null, circulo = null, seguir = true, vigiaGPS = null;
+
+  function avisoMapa(texto) {
+    $("avisoMapa").textContent = texto;
+    $("avisoMapa").hidden = !texto;
+  }
+
+  function iniciarMapa() {
+    if (mapa) { setTimeout(() => mapa.invalidateSize(), 60); return; }
+    if (!window.L) { avisoMapa("No se pudo cargar el mapa. Revisá internet y recargá."); return; }
+    mapa = L.map("mapa", { zoomControl: false, attributionControl: false }).setView([-31.4201, -64.1888], 15);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(mapa);
+    L.control.attribution({ position: "topright", prefix: false }).addAttribution("&copy; OpenStreetMap").addTo(mapa);
+    mapa.on("dragstart", () => { seguir = false; $("btnCentrar").hidden = false; });
+  }
+
+  $("btnCentrar").addEventListener("click", () => {
+    seguir = true;
+    $("btnCentrar").hidden = true;
+    if (mapa && marcador) mapa.setView(marcador.getLatLng(), Math.max(mapa.getZoom(), 16));
+  });
+
+  function posicionPropia(pos) {
+    avisoMapa("");
+    if (!mapa) return;
+    const ll = [pos.coords.latitude, pos.coords.longitude], precision = pos.coords.accuracy || 30;
+    if (!marcador) {
+      circulo = L.circle(ll, { radius: precision, color: "#22c55e", weight: 1, fillOpacity: 0.12 }).addTo(mapa);
+      marcador = L.circleMarker(ll, { radius: 10, color: "#ffffff", weight: 3, fillColor: "#22c55e", fillOpacity: 1 }).addTo(mapa);
+      mapa.setView(ll, 17);
+    } else {
+      marcador.setLatLng(ll);
+      circulo.setLatLng(ll).setRadius(precision);
+      if (seguir) mapa.panTo(ll);
+    }
+  }
+  function errorGPS(err) {
+    if (marcador) return;     // si ya hay punto, un corte de señal no lo borra
+    avisoMapa(err.code === 1
+      ? "Para ver tu posición en el mapa, permití el acceso a la ubicación del navegador."
+      : "Buscando señal de GPS…");
+  }
+  function iniciarGPS() {
+    if (vigiaGPS !== null) return;
+    if (!("geolocation" in navigator)) { avisoMapa("Este celular no permite usar la ubicación."); return; }
+    vigiaGPS = navigator.geolocation.watchPosition(posicionPropia, errorGPS, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  }
+
+  // ---------- Estado de la ubicación del auto y "alguien está mirando" ----------
+  let ultimoEstado = { actualizada: null, visto: null, conVisto: false };
+  let relojEstado = null, relojPintar = null;
+
+  function hace(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return "hace " + s + " s";
+    if (s < 3600) return "hace " + Math.round(s / 60) + " min";
+    return "hace " + Math.round(s / 3600) + " h";
+  }
+
+  function pintarEstado() {
+    const t = ultimoEstado.actualizada ? new Date(ultimoEstado.actualizada) : null;
+    let texto, bien = false;
+    if (!t) {
+      texto = "Sin ubicación del auto · conectá Traccar";
+    } else {
+      const edad = Date.now() - t.getTime(), hora = t.toLocaleTimeString("es-AR", { hourCycle: "h23" });
+      if (edad < 90000) { texto = "Llegando bien · última ubicación " + hora; bien = true; }
+      else texto = "Última ubicación " + hora + " (" + hace(edad) + ") · revisá Traccar";
+    }
+    $("chipUbiTexto").textContent = texto;
+    $("chipUbi").className = "linea " + (bien ? "ok" : "mal");
+    const p = $("estadoTraccar");
+    p.textContent = t ? texto : "Todavía no llegó ninguna ubicación.";
+    p.className = bien ? "ok" : (t ? "mal" : "");
+
+    const v = $("chipVisto");
+    v.hidden = !ultimoEstado.conVisto;
+    if (ultimoEstado.conVisto) {
+      const mira = ultimoEstado.visto && Date.now() - new Date(ultimoEstado.visto).getTime() < 40000;
+      v.textContent = mira ? "👁 Un pasajero está mirando tu ubicación" : "Nadie está mirando tu ubicación";
+      v.className = mira ? "mira" : "";
+    }
+  }
+
+  async function traerEstado() {
+    if (!usuario || !sb) return;
+    const r = await sb.rpc("chofer_mi_estado");
+    if (!r.error) {
+      const f = Array.isArray(r.data) ? r.data[0] : null;
+      ultimoEstado = { actualizada: f ? f.actualizada : null, visto: f ? f.visto : null, conVisto: true };
+    } else {
+      // Si todavía no se corrió sql/5-panel.sql, usamos la función anterior (sin el aviso de "mirando")
+      const o = await sb.rpc("chofer_ultima_posicion");
+      if (!o.error) ultimoEstado = { actualizada: o.data || null, visto: null, conVisto: false };
+    }
+    pintarEstado();
+  }
+
+  function arrancarRelojes() {
+    clearInterval(relojEstado); clearInterval(relojPintar);
+    relojEstado = setInterval(() => { if (document.visibilityState === "visible") traerEstado(); }, 8000);
+    relojPintar = setInterval(pintarEstado, 5000);
+    traerEstado();
+  }
+  function detenerTodo() {
+    clearInterval(relojEstado); clearInterval(relojPintar);
+    if (vigiaGPS !== null) navigator.geolocation.clearWatch(vigiaGPS);
+    vigiaGPS = null;
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") traerEstado(); });
+
+  // ---------- Perfil ----------
+  let avatarEditado = "";
+
+  function pintarPerfil() {
+    pintarAvatar($("avPerfil"), perfil.avatar, perfil.nombre);
+    pintarAvatar($("avMenu"), perfil.avatar, perfil.nombre);
+    $("perfNombre").textContent = perfil.nombre || "(sin nombre)";
+    $("perfEmail").textContent = usuario.email || "";
+    $("perfCelular").textContent = perfil.celular ? "📞 " + perfil.celular : "";
+    $("menuNombre").textContent = perfil.nombre || "Chofer";
+    $("menuEmail").textContent = usuario.email || "";
+  }
+
+  function marcarElegido() {
+    for (const b of $("rejillaAvatares").children) b.classList.toggle("elegido", b.dataset.valor === avatarEditado);
+    pintarAvatar($("avEdicion"), avatarEditado, $("nombre").value || perfil.nombre);
+  }
+
+  (function armarRejilla() {
+    for (const nombre of Object.keys(AVATARES)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.valor = "preset:" + nombre;
+      b.setAttribute("aria-label", "Imagen " + nombre);
+      b.innerHTML = AVATARES[nombre];
+      b.addEventListener("click", () => { avatarEditado = b.dataset.valor; marcarElegido(); });
+      $("rejillaAvatares").appendChild(b);
+    }
+  })();
+
+  function editarPerfil(si) {
+    $("perfilLectura").hidden = si;
+    $("formPerfil").hidden = !si;
+    if (si) {
+      $("nombre").value = perfil.nombre;
+      $("celular").value = perfil.celular;
+      avatarEditado = perfil.avatar;
+      mensaje("msgPerfil", "", true);
+      marcarElegido();
+    }
+  }
+  $("btnEditarPerfil").addEventListener("click", () => editarPerfil(true));
+  $("btnLapiz").addEventListener("click", () => editarPerfil(true));
+  $("btnCancelarPerfil").addEventListener("click", () => editarPerfil(false));
+  $("nombre").addEventListener("input", marcarElegido);
+  $("btnSelfie").addEventListener("click", () => $("archivoSelfie").click());
+  $("btnGaleria").addEventListener("click", () => $("archivoGaleria").click());
+  $("btnQuitarFoto").addEventListener("click", () => { avatarEditado = ""; marcarElegido(); });
+  for (const id of ["archivoSelfie", "archivoGaleria"]) {
+    $(id).addEventListener("change", async () => {
+      const f = $(id).files && $(id).files[0];
+      $(id).value = "";
+      if (!f) return;
+      try { avatarEditado = await reducirImagen(f); marcarElegido(); }
+      catch (e) { mensaje("msgPerfil", "No se pudo usar esa imagen. Probá con otra.", false); }
+    });
+  }
+
+  $("formPerfil").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nombre = $("nombre").value.trim().slice(0, 60), celular = $("celular").value.trim().slice(0, 25);
+    $("btnGuardarPerfil").disabled = true;
+    const cambios = { nombre, celular };
+    if (avatarEditado !== perfil.avatar) cambios.avatar = avatarEditado;
+    const { data, error } = await sb.from("choferes").update(cambios).eq("id", usuario.id).select("id");
+    $("btnGuardarPerfil").disabled = false;
+    if (error) { mensaje("msgPerfil", enCastellano(error), false); return; }
+    if (!data || !data.length) { mensaje("msgPerfil", "No se guardó: tu cuenta no está autorizada.", false); return; }
+    perfil.nombre = nombre; perfil.celular = celular;
+    if ("avatar" in cambios) perfil.avatar = avatarEditado;
+    pintarPerfil();
+    editarPerfil(false);
+  });
+
+  $("formClave").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("btnClave").disabled = true;
+    const { error } = await sb.auth.updateUser({ password: $("claveNueva").value });
+    $("btnClave").disabled = false;
+    if (error) { mensaje("msgClave", enCastellano(error), false); return; }
+    $("claveNueva").value = "";
+    mensaje("msgClave", "Listo, la próxima vez entrás con la clave nueva.", true);
+  });
+
+  // ---------- Mi QR ----------
   function direccionPasajero() {
     const carpeta = location.pathname.replace(/[^/]*$/, "");
     return location.origin + carpeta + "?c=" + usuario.id;
@@ -272,202 +769,41 @@ button:disabled{opacity:.6;cursor:wait}
     contenedor.innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
   }
 
-  async function abrirPanel(user) {
-    usuario = user;
-    $("cuenta").textContent = user.email || "";
-    $("cuentaEspera").textContent = user.email || "";
-    mensaje("msgEspera", "", true);
-
-    // Primero vemos si la cuenta está autorizada
-    const { data, error } = await sb.from("choferes").select("nombre, celular, minutos, estado").eq("id", user.id).maybeSingle();
-    if (error) {
-      $("tituloEspera").textContent = "No se pudo cargar tu cuenta";
-      $("textoEspera").textContent = enCastellano(error);
-      mostrar("vistaEspera");
-      return;
-    }
-    const estado = data ? data.estado : "pendiente";
-    if (estado !== "activo") {
-      if (estado === "baja") {
-        $("tituloEspera").textContent = "Tu cuenta no está habilitada";
-        $("textoEspera").textContent = "El administrador dio de baja esta cuenta. Si creés que es un error, hablá con él.";
-      } else {
-        $("tituloEspera").textContent = "Tu cuenta está pendiente";
-        $("textoEspera").textContent = "Ya te registraste. Falta que el administrador autorice tu cuenta. Cuando lo haga, vas a ver acá tu QR.";
-      }
-      mostrar("vistaEspera");
-      return;
-    }
-
-    $("minutos").value = data.minutos;
-    $("nombre").value = data.nombre || "";
-    $("celular").value = data.celular || "";
-    $("saludo").textContent = data.nombre ? "Hola, " + data.nombre : "Hola";
-    mensaje("msgConfig", "", true);
-
+  function prepararQR() {
     const dir = direccionPasajero();
     $("direccion").textContent = dir;
     $("btnProbar").href = dir;
     dibujarQR($("codigo"), dir);
     dibujarQR($("hojaCodigo"), dir);
-    mostrar("vistaPanel");
-    let quiere = false;
-    try { quiere = localStorage.getItem(CLAVE_UBI) === "1"; } catch (e) {}
-    if (quiere) prenderUbicacion();
-    cargarTraccar();
-
-    // ¿Sos el administrador? (lo decide la base de datos, no esta página)
-    const r = await sb.rpc("es_admin");
-    $("consola").hidden = !(r && r.data === true);
-    if (r && r.data === true) cargarConsola();
+    $("minutos").value = perfil.minutos;
+    mensaje("msgMinutos", "", true);
   }
+  $("btnImprimir").addEventListener("click", () => window.print());
 
-  // ---------- Ubicación del auto ----------
-  // Manda la posición del celular a la base cada ~10 segundos. Para que el celular
-  // no la duerma en segundo plano: audio mudo en loop, pantalla encendida mientras se ve,
-  // y la ficha de "reproduciendo" (así el sistema la trata como app activa).
-  const CLAVE_UBI = "compartirUbicacion";
-  let vigilia = null, ultimoEnvio = 0, enviando = false, luz = null, audio = null, reloj = null;
-
-  function estadoUbi(texto, bien) {
-    const p = $("estadoUbi");
-    p.textContent = texto;
-    p.className = bien === true ? "ok" : bien === false ? "mal" : "";
-  }
-
-  function hora() {
-    return new Date().toLocaleTimeString("es-AR", { hourCycle: "h23" });
-  }
-
-  // Un audio de 1 segundo en silencio, armado acá mismo (no hay archivo aparte)
-  function silencio() {
-    const n = 8000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
-    const t = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
-    t(0, "RIFF"); v.setUint32(4, 36 + n, true); t(8, "WAVE"); t(12, "fmt ");
-    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
-    t(36, "data"); v.setUint32(40, n, true); b.fill(128, 44);
-    return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
-  }
-
-  async function pedirPantalla() {
-    try {
-      if ("wakeLock" in navigator && !luz) {
-        luz = await navigator.wakeLock.request("screen");
-        luz.addEventListener("release", () => { luz = null; });
-      }
-    } catch (e) { luz = null; }
-  }
-
-  async function enviarPosicion(pos) {
-    const ahora = Date.now();
-    if (enviando || ahora - ultimoEnvio < 8000) return;
-    enviando = true;
-    const { error } = await sb.rpc("chofer_enviar_posicion", {
-      p_lat: pos.coords.latitude, p_lng: pos.coords.longitude, p_prec: pos.coords.accuracy || 0
-    });
-    enviando = false;
-    if (error) { estadoUbi("No se pudo enviar la ubicación: " + enCastellano(error), false); return; }
-    ultimoEnvio = ahora;
-    estadoUbi("Activa · último envío " + hora(), true);
-  }
-
-  function errorGeo(err) {
-    if (err.code === 1) {
-      apagarUbicacion(true);
-      estadoUbi("No diste permiso de ubicación. Tocá el candado al lado de la dirección y activá \"Ubicación\".", false);
-    } else {
-      estadoUbi("Sin señal de GPS por ahora. Se reintenta solo.", false);
+  $("formMinutos").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const minutos = Number($("minutos").value);
+    if (!Number.isInteger(minutos) || minutos < 1 || minutos > 600) {
+      mensaje("msgMinutos", "Poné un número entero entre 1 y 600.", false);
+      return;
     }
-  }
-
-  function prenderVigilia() {
-    if (vigilia !== null) navigator.geolocation.clearWatch(vigilia);
-    vigilia = navigator.geolocation.watchPosition(enviarPosicion, errorGeo, {
-      enableHighAccuracy: true, maximumAge: 0, timeout: 30000
-    });
-  }
-
-  async function prenderUbicacion() {
-    if (!("geolocation" in navigator)) { estadoUbi("Este celular no permite usar la ubicación.", false); return; }
-    if (vigilia !== null) return;
-    try { localStorage.setItem(CLAVE_UBI, "1"); } catch (e) {}
-    $("btnUbi").textContent = "Apagar ubicación del auto";
-    $("btnUbi").className = "secundario";
-    estadoUbi("Buscando señal de GPS…", null);
-    prenderVigilia();
-    pedirPantalla();
-    try {
-      if (!audio) { audio = new Audio(silencio()); audio.loop = true; }
-      await audio.play();
-      if ("mediaSession" in navigator && window.MediaMetadata) {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: "Monitoreo activo", artist: "Ubicación del auto" });
-      }
-    } catch (e) { /* si el celular no deja reproducir sin tocar, seguimos igual */ }
-    clearInterval(reloj);
-    reloj = setInterval(() => {   // si pasa mucho sin enviar, avisa
-      if (vigilia === null || !ultimoEnvio) return;
-      const seg = Math.round((Date.now() - ultimoEnvio) / 1000);
-      if (seg > 90) estadoUbi("Hace " + Math.round(seg / 60) + " min que no se envía la ubicación. Abrí esta app.", false);
-    }, 10000);
-  }
-
-  async function apagarUbicacion(sinBorrar) {
-    try { localStorage.setItem(CLAVE_UBI, "0"); } catch (e) {}
-    if (vigilia !== null) navigator.geolocation.clearWatch(vigilia);
-    vigilia = null;
-    clearInterval(reloj);
-    ultimoEnvio = 0;
-    if (audio) audio.pause();
-    if (luz) { try { await luz.release(); } catch (e) {} luz = null; }
-    $("btnUbi").textContent = "Activar ubicación del auto";
-    $("btnUbi").className = "";
-    estadoUbi("Apagada.", null);
-    // Borramos la última posición de la base: apagado = no queda ningún dato
-    if (!sinBorrar && sb) { try { await sb.rpc("chofer_borrar_posicion"); } catch (e) {} }
-  }
-
-  $("btnUbi").addEventListener("click", () => { if (vigilia === null) prenderUbicacion(); else apagarUbicacion(); });
-
-  // Al volver a la app: pedimos de nuevo la pantalla y, si el GPS se durmió, lo reiniciamos
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible" || vigilia === null) return;
-    pedirPantalla();
-    if (Date.now() - ultimoEnvio > 30000) prenderVigilia();
+    $("btnGuardarMinutos").disabled = true;
+    const { data, error } = await sb.from("choferes").update({ minutos }).eq("id", usuario.id).select("id");
+    $("btnGuardarMinutos").disabled = false;
+    if (error) { mensaje("msgMinutos", enCastellano(error), false); return; }
+    if (!data || !data.length) { mensaje("msgMinutos", "No se guardó: tu cuenta no está autorizada.", false); return; }
+    perfil.minutos = minutos;
+    mensaje("msgMinutos", "Guardado. Los pasajeros que escaneen desde ahora tienen " + minutos + " minutos.", true);
   });
 
-  // ---------- Ubicación con Traccar ----------
-  // El código secreto del chofer y la hora de su última ubicación. Si todavía no se corrió
-  // sql/4-traccar.sql en Supabase, la tarjeta avisa y el resto del panel sigue andando.
-  let relojTraccar = null;
-
+  // ---------- Conectar Traccar ----------
   function urlTraccar() {
     return (CONFIG.SUPABASE_URL || "").replace(/\/+$/, "") + "/functions/v1/ubicacion";
   }
 
-  function hace(ms) {
-    const s = Math.max(0, Math.round(ms / 1000));
-    if (s < 60) return "hace " + s + " s";
-    if (s < 3600) return "hace " + Math.round(s / 60) + " min";
-    return "hace " + Math.round(s / 3600) + " h";
-  }
-
-  async function actualizarEstadoTraccar() {
-    const p = $("estadoTraccar");
-    if (!usuario || $("datosTraccar").hidden) return;
-    const { data, error } = await sb.rpc("chofer_ultima_posicion");
-    if (error) return;
-    if (!data) { p.textContent = "Todavía no llegó ninguna ubicación."; p.className = ""; return; }
-    const t = new Date(data), edad = Date.now() - t.getTime();
-    const hora = t.toLocaleTimeString("es-AR", { hourCycle: "h23" });
-    if (edad < 90000) { p.textContent = "Llegando bien · última ubicación " + hora + " (" + hace(edad) + ")"; p.className = "ok"; }
-    else { p.textContent = "Última ubicación " + hora + " (" + hace(edad) + "). Revisá que Traccar esté prendida."; p.className = "mal"; }
-  }
-
+  // El código secreto del chofer. Si todavía no se corrió sql/4-traccar.sql, la pantalla avisa y el resto anda.
   async function cargarTraccar() {
     $("datosTraccar").hidden = true;
-    $("estadoTraccar").textContent = "Cargando…";
-    $("estadoTraccar").className = "";
     mensaje("msgTraccar", "", true);
     const { data, error } = await sb.from("choferes").select("token_ubicacion").eq("id", usuario.id).maybeSingle();
     if (error || !data || !data.token_ubicacion) {
@@ -478,9 +814,7 @@ button:disabled{opacity:.6;cursor:wait}
     $("urlTraccar").textContent = urlTraccar();
     $("codigoTraccar").textContent = data.token_ubicacion;
     $("datosTraccar").hidden = false;
-    await actualizarEstadoTraccar();
-    clearInterval(relojTraccar);
-    relojTraccar = setInterval(actualizarEstadoTraccar, 10000);
+    pintarEstado();
   }
 
   async function copiar(texto, quien) {
@@ -491,7 +825,6 @@ button:disabled{opacity:.6;cursor:wait}
       mensaje("msgTraccar", "No se pudo copiar solo. Tocá el texto, mantené apretado y elegí Copiar.", false);
     }
   }
-
   $("btnCopiarUrl").addEventListener("click", () => copiar($("urlTraccar").textContent, "Dirección"));
   $("btnCopiarCodigo").addEventListener("click", () => copiar($("codigoTraccar").textContent, "Código"));
   $("btnNuevoCodigo").addEventListener("click", async () => {
@@ -609,76 +942,126 @@ button:disabled{opacity:.6;cursor:wait}
     }
   });
 
-  $("btnRevisar").addEventListener("click", () => { if (usuario) abrirPanel(usuario); });
-  $("btnSalir2").addEventListener("click", () => sb.auth.signOut());
+  // ---------- Entrar, salir, recuperar clave ----------
+  async function abrirPanel(user) {
+    usuario = user;
+    $("cuentaEspera").textContent = user.email || "";
+    mensaje("msgEspera", "", true);
 
-  async function arrancar() {
-    const url = CONFIG.SUPABASE_URL || "", clave = CONFIG.SUPABASE_KEY || "";
-    if (!url.startsWith("https://") || !clave || clave.includes("PEGAR")) { mostrar("vistaSinConfig"); return; }
-    if (!window.supabase) {
-      $("textoSinConfig").textContent = "No se pudo cargar la conexión con Supabase. Revisá internet y recargá la página.";
-      mostrar("vistaSinConfig");
+    // Primero vemos si la cuenta está autorizada
+    const { data, error } = await sb.from("choferes").select("nombre, celular, minutos, estado").eq("id", user.id).maybeSingle();
+    if (error) {
+      $("tituloEspera").textContent = "No se pudo cargar tu cuenta";
+      $("textoEspera").textContent = enCastellano(error);
+      mostrarVista("vistaEspera");
       return;
     }
-    sb = window.supabase.createClient(url, clave);
+    const estado = data ? data.estado : "pendiente";
+    if (estado !== "activo") {
+      if (estado === "baja") {
+        $("tituloEspera").textContent = "Tu cuenta no está habilitada";
+        $("textoEspera").textContent = "El administrador dio de baja esta cuenta. Si creés que es un error, hablá con él.";
+      } else {
+        $("tituloEspera").textContent = "Tu cuenta está pendiente";
+        $("textoEspera").textContent = "Ya te registraste. Falta que el administrador autorice tu cuenta. Cuando lo haga, vas a ver acá el mapa.";
+      }
+      mostrarVista("vistaEspera");
+      return;
+    }
 
-    // Si la sesión se cierra sola (o desde otro lado), volvemos al login
-    sb.auth.onAuthStateChange((evento) => {
-      if (evento === "SIGNED_OUT") setTimeout(() => { usuario = null; clearInterval(relojTraccar); apagarUbicacion(true); mostrar("vistaLogin"); }, 0);
-    });
+    perfil = { nombre: data.nombre || "", celular: data.celular || "", minutos: data.minutos, avatar: "" };
+    // La foto va aparte: si todavía no se corrió sql/5-panel.sql, queda sin foto y el resto anda igual
+    try {
+      const a = await sb.from("choferes").select("avatar").eq("id", user.id).maybeSingle();
+      if (!a.error && a.data) perfil.avatar = a.data.avatar || "";
+    } catch (e) {}
 
-    const { data } = await sb.auth.getSession();
-    if (data && data.session) abrirPanel(data.session.user);
-    else mostrar("vistaLogin");
+    // ¿Sos el administrador? (lo decide la base de datos, no esta página)
+    const r = await sb.rpc("es_admin");
+    esAdmin = !!(r && r.data === true);
+    $("menuConsola").hidden = !esAdmin;
+
+    pintarPerfil();
+    editarPerfil(false);
+    prepararQR();
+    mostrarVista("vistaApp");
+    iniciarMapa();
+    iniciarGPS();
+    arrancarRelojes();
+    cargarTraccar();
+    enrutar();
   }
 
-  // Entrar
+  async function salir() {
+    detenerTodo();
+    cerrarCajon();
+    await sb.auth.signOut();
+  }
+  $("menuSalir").addEventListener("click", salir);
+  $("btnSalir2").addEventListener("click", salir);
+  $("btnRevisar").addEventListener("click", () => { if (usuario) abrirPanel(usuario); });
+
   $("formLogin").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("btnEntrar").disabled = true;
     mensaje("msgLogin", "", false);
-    const { data, error } = await sb.auth.signInWithPassword({
-      email: $("email").value.trim(),
-      password: $("clave").value
-    });
+    const { data, error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("clave").value });
     $("btnEntrar").disabled = false;
     if (error) { mensaje("msgLogin", enCastellano(error), false); return; }
     $("clave").value = "";
     abrirPanel(data.user);
   });
 
-  // Guardar minutos y nombre
-  $("formConfig").addEventListener("submit", async (e) => {
+  $("linkRecuperar").addEventListener("click", (e) => {
     e.preventDefault();
-    const minutos = Number($("minutos").value);
-    if (!Number.isInteger(minutos) || minutos < 1 || minutos > 600) {
-      mensaje("msgConfig", "Poné un número entero entre 1 y 600.", false);
+    $("emailRecuperar").value = $("email").value;
+    mensaje("msgRecuperar", "", true);
+    mostrarVista("vistaRecuperar");
+  });
+  $("btnVolverLogin").addEventListener("click", () => mostrarVista("vistaLogin"));
+
+  $("formRecuperar").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("btnRecuperar").disabled = true;
+    const { error } = await sb.auth.resetPasswordForEmail($("emailRecuperar").value.trim(), { redirectTo: location.origin + location.pathname });
+    $("btnRecuperar").disabled = false;
+    if (error) { mensaje("msgRecuperar", enCastellano(error), false); return; }
+    mensaje("msgRecuperar", "Listo. Si ese email tiene cuenta, te mandamos un link. Puede tardar unos minutos o caer en Spam.", true);
+  });
+
+  $("formClaveNueva").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("btnClaveNueva").disabled = true;
+    const { data, error } = await sb.auth.updateUser({ password: $("claveNueva2").value });
+    $("btnClaveNueva").disabled = false;
+    if (error) { mensaje("msgClaveNueva", enCastellano(error), false); return; }
+    $("claveNueva2").value = "";
+    history.replaceState(null, "", location.pathname + location.search);
+    abrirPanel(data.user);
+  });
+
+  async function arrancar() {
+    const url = CONFIG.SUPABASE_URL || "", clave = CONFIG.SUPABASE_KEY || "";
+    if (!url.startsWith("https://") || !clave || clave.includes("PEGAR")) { mostrarVista("vistaSinConfig"); return; }
+    if (!window.supabase) {
+      $("textoSinConfig").textContent = "No se pudo cargar la conexión con Supabase. Revisá internet y recargá la página.";
+      mostrarVista("vistaSinConfig");
       return;
     }
-    const nombre = $("nombre").value.trim().slice(0, 60);
-    const celular = $("celular").value.trim().slice(0, 25);
-    $("btnGuardar").disabled = true;
-    const { data, error } = await sb.from("choferes").update({ nombre, celular, minutos }).eq("id", usuario.id).select("id");
-    $("btnGuardar").disabled = false;
-    if (error) { mensaje("msgConfig", enCastellano(error), false); return; }
-    if (!data || !data.length) { mensaje("msgConfig", "No se guardó: tu cuenta no está autorizada.", false); return; }
-    $("saludo").textContent = nombre ? "Hola, " + nombre : "Hola";
-    mensaje("msgConfig", "Guardado. Los pasajeros que escaneen desde ahora tienen " + minutos + " minutos.", true);
-  });
+    sb = window.supabase.createClient(url, clave);
+    const recuperando = /type=recovery/.test(location.hash);
 
-  // Cambiar contraseña
-  $("formClave").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    $("btnClave").disabled = true;
-    const { error } = await sb.auth.updateUser({ password: $("claveNueva").value });
-    $("btnClave").disabled = false;
-    if (error) { mensaje("msgClave", enCastellano(error), false); return; }
-    $("claveNueva").value = "";
-    mensaje("msgClave", "Listo, la próxima vez entrás con la contraseña nueva.", true);
-  });
+    sb.auth.onAuthStateChange((evento) => {
+      // Si la sesión se cierra sola (o desde otro lado), volvemos a la pantalla de entrada
+      if (evento === "SIGNED_OUT") setTimeout(() => { usuario = null; detenerTodo(); mostrarVista("vistaLogin"); }, 0);
+      if (evento === "PASSWORD_RECOVERY") setTimeout(() => mostrarVista("vistaClaveNueva"), 0);
+    });
 
-  $("btnImprimir").addEventListener("click", () => window.print());
-  $("btnSalir").addEventListener("click", async () => { await apagarUbicacion(); sb.auth.signOut(); });
+    const { data } = await sb.auth.getSession();
+    if (recuperando) { mostrarVista("vistaClaveNueva"); return; }
+    if (data && data.session) abrirPanel(data.session.user);
+    else mostrarVista("vistaLogin");
+  }
 
   // ---------- App instalable (PWA) ----------
   let avisoInstalar = null;
@@ -701,7 +1084,7 @@ button:disabled{opacity:.6;cursor:wait}
 
   arrancar().catch((err) => {
     $("textoSinConfig").textContent = enCastellano(err);
-    mostrar("vistaSinConfig");
+    mostrarVista("vistaSinConfig");
   });
 }
 </script>
