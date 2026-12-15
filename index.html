@@ -149,8 +149,9 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 
   // ¿Está el pasajero cerca del auto? La base compara las dos ubicaciones y contesta
   // solo "cerca", "lejos" o "sin_senal". La ubicación del chofer nunca llega acá.
-  // Si no se puede verificar, el mapa se ve igual (solo cambia el aviso).
-  let ultimaVerif = 0, verificando = false;
+  // Si la base contesta "lejos" DOS veces seguidas, el viaje termina (igual que al vencer el tiempo).
+  // Si contesta "sin_senal" (el auto no mandó ubicación, por ejemplo), NO corta: el mapa se ve igual.
+  let ultimaVerif = 0, verificando = false, lejosSeguidas = 0, ultimaPos = null, relojVerif = null;
   function mostrarVerif(estado) {
     const v = $("verif");
     const textos = {
@@ -172,7 +173,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       const espera = new Promise((listo) => setTimeout(() => listo({ data: null }), 5000));
       const { data } = await Promise.race([pedido, espera]);
       mostrarVerif(data);
-    } catch (e) { mostrarVerif("sin_senal"); }
+      if (data === "lejos") {
+        lejosSeguidas++;
+        if (lejosSeguidas >= 2) cortarPorDistancia();
+      } else {
+        lejosSeguidas = 0;               // "cerca" o "sin_senal" cortan la racha
+      }
+    } catch (e) { mostrarVerif("sin_senal"); lejosSeguidas = 0; }
     verificando = false;
   }
 
@@ -200,7 +207,17 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     if (seguimiento !== null) navigator.geolocation.clearWatch(seguimiento);
     seguimiento = null;
     clearTimeout(reloj);
+    clearInterval(relojVerif);
+    relojVerif = null;
+    if (mapa) { mapa.remove(); mapa = null; }    // se cierra el mapa
     mostrar("vistaFin");
+  }
+
+  // El pasajero se alejó del auto: el viaje termina y queda terminado (aunque recargue la página).
+  // Se marca el tiempo como vencido en el teléfono. "#reiniciar" lo vuelve a empezar para probar.
+  function cortarPorDistancia() {
+    guardarInicio(Date.now() - MINUTOS_DE_VIAJE * 60 * 1000 - 1000);
+    terminarViaje();
   }
 
   // Dibuja o mueve el punto del vehículo (que es la ubicación del propio teléfono del pasajero)
@@ -223,7 +240,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     }
     $("coords").textContent = "Lat " + lat.toFixed(5) + " · Long " + lng.toFixed(5);
     $("hora").textContent = "Actualizado " + new Date().toLocaleTimeString("es-AR", { hourCycle: "h23" });
+    ultimaPos = { lat, lng, precision };
     verificar(lat, lng, precision);
+    // El teléfono no avisa posiciones nuevas si el pasajero está quieto. Por eso se vuelve
+    // a chequear cada pocos segundos con la última posición (el auto sí puede haberse ido).
+    if (!relojVerif) relojVerif = setInterval(() => {
+      if (ultimaPos) verificar(ultimaPos.lat, ultimaPos.lng, ultimaPos.precision);
+    }, 16000);
   }
 
   function errorUbicacion(err) {
@@ -241,6 +264,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     const resta = tiempoRestante();
     if (resta <= 0) { terminarViaje(); return; }
     if (!("geolocation" in navigator)) { errorUbicacion({ code: 2 }); return; }
+    lejosSeguidas = 0;
     clearTimeout(reloj);
     reloj = setTimeout(terminarViaje, resta);   // cuando se cumple el tiempo, se cierra solo
     if (seguimiento !== null) navigator.geolocation.clearWatch(seguimiento);
@@ -268,6 +292,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     if (seguimiento !== null) navigator.geolocation.clearWatch(seguimiento);
     seguimiento = null;
     clearTimeout(reloj);
+    clearInterval(relojVerif);
+    relojVerif = null;
     const direccion = location.origin + location.pathname + (CHOFER ? "?c=" + CHOFER : "");
     $("direccion").textContent = direccion;
     if (window.qrcode) {
