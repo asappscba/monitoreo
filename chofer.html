@@ -29,7 +29,8 @@ try {
   --texto:#ffffff;
   --suave:rgba(255,255,255,.72);
   --borde:rgba(255,255,255,.2);
-  --vidrio:rgba(15,27,45,.8);   /* barra de arriba y botones flotantes */
+  --vidrio:rgba(15,27,45,.8);   /* botones flotantes y cuadritos (los botones además tienen opacity .85) */
+  --vidrio-barra:rgba(15,27,45,.68);   /* barra de arriba: se ve igual de transparente que los botones (.8 x .85) */
   --acento:#22c55e;      /* verde de los botones              */
   --sobre-acento:#06240f;
   --error:#f87171;
@@ -37,7 +38,7 @@ try {
 }
 [data-tema=claro]{
   --fondo:#eef2f8; --tarjeta:#ffffff; --campo:#f3f6fb; --texto:#0f1b2d;
-  --suave:rgba(15,27,45,.7); --borde:rgba(15,27,45,.2); --vidrio:rgba(255,255,255,.88);
+  --suave:rgba(15,27,45,.7); --borde:rgba(15,27,45,.2); --vidrio:rgba(255,255,255,.88); --vidrio-barra:rgba(255,255,255,.75);
   --acento:#16a34a; --sobre-acento:#ffffff; --error:#dc2626;
 }
 *{box-sizing:border-box;min-width:0}
@@ -77,7 +78,7 @@ button:disabled{opacity:.6;cursor:wait}
 .tema-flotante{position:fixed;top:max(8px,env(safe-area-inset-top));right:8px;z-index:5;background:var(--vidrio);border:1px solid var(--borde)}
 
 /* ---------- Barra de arriba (menú, título, tema) ---------- */
-.barra{position:fixed;top:0;left:0;right:0;z-index:1000;height:calc(var(--alto-barra) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 4px 0;display:grid;grid-template-columns:52px 1fr 52px;align-items:center;justify-items:center;background:var(--vidrio);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--borde)}
+.barra{position:fixed;top:0;left:0;right:0;z-index:1000;height:calc(var(--alto-barra) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 4px 0;display:grid;grid-template-columns:52px 1fr 52px;align-items:center;justify-items:center;background:var(--vidrio-barra);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--borde)}
 .barra .titulo{font-weight:800;letter-spacing:2px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ---------- Mapa a pantalla completa ---------- */
