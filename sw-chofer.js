@@ -4,7 +4,7 @@
 // pasa por acá. Si cambiás algo y no lo ves en el celular, subí
 // el número de VERSION y volvé a subir este archivo.
 // ================================================================
-const VERSION = "chofer-v11";
+const VERSION = "chofer-v12";
 const BASICOS = [
   "chofer.html",
   "config.js",
@@ -47,7 +47,8 @@ self.addEventListener("fetch", (e) => {
   // Lo que va a Supabase (login, minutos) nunca se guarda: pasa directo.
   if (url.origin === self.location.origin) {
     e.respondWith(
-      fetch(pedido).then((resp) => {
+      // "no-cache": pregunta siempre a GitHub si cambió (si no, el navegador puede usar una copia de hasta 10 minutos)
+      fetch(pedido.url, { cache: "no-cache" }).then((resp) => {
         if (resp.ok) { const copia = resp.clone(); caches.open(VERSION).then((c) => c.put(pedido, copia)); }
         return resp;
       }).catch(() => caches.match(pedido, { ignoreSearch: true }).then((r) => r || Response.error()))
