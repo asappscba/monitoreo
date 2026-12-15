@@ -19,15 +19,14 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
 body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto)}
-#vistaMapa{position:relative}
+#vistaMapa{position:fixed;inset:0;overflow:hidden}
 header{position:absolute;top:0;left:0;right:0;z-index:1000;padding:14px 16px;display:flex;align-items:center;gap:12px;background:rgba(15,27,45,.8);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .punto{width:14px;height:14px;border-radius:50%;background:var(--acento);flex:none;box-shadow:0 0 0 0 rgba(34,197,94,.7);animation:latido 1.6s infinite}
 @keyframes latido{70%{box-shadow:0 0 0 12px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
 @media (prefers-reduced-motion:reduce){.punto{animation:none}}
-h1{font-size:19px;line-height:1.2;margin:0}
-header p{margin:2px 0 0;font-size:13px;opacity:.8}
-#mapa{height:calc(100vh - 180px);height:calc(100dvh - 180px);min-height:330px;background:#dfe6ee}
-.datos{padding:10px 16px;font-size:13px;display:flex;flex-wrap:wrap;gap:4px 18px;opacity:.9}
+h1{font-size:16px;line-height:1.2;margin:0}
+header p{margin:2px 0 0;font-size:12px;opacity:.8}
+#mapa{position:absolute;inset:0;background:#dfe6ee}
 .aviso{max-width:480px;margin:0 auto;padding:48px 24px;text-align:center}
 .aviso h2{font-size:24px;line-height:1.2;margin:16px 0 8px}
 .aviso p{opacity:.85}
@@ -37,14 +36,17 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 [hidden]{display:none!important}
 
 /* Botones de la central (siempre deshabilitados para el pasajero) */
-.controles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 12px 4px}
-.control{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:64px;padding:8px 4px;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:rgba(255,255,255,.06);color:var(--texto);font-size:11px;font-weight:700;letter-spacing:.3px;opacity:.45;cursor:not-allowed;position:relative}
+/* Botones y avisos flotando sobre el mapa */
+.controles{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:900;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.control{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:64px;min-height:64px;margin:0;padding:6px 2px;border:1px solid rgba(255,255,255,.2);border-radius:6px;background:rgba(15,27,45,.8);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:var(--texto);font-size:11px;font-weight:700;letter-spacing:.3px;opacity:.85;cursor:not-allowed;position:relative}
 .control span.ico{font-size:22px;line-height:1}
 .control .candado{position:absolute;top:3px;right:5px;font-size:11px}
 #verif{font-weight:600}
 #verif.ok{color:var(--acento)}
 #verif.aviso-v{color:var(--alerta)}
-.nota{margin:0;padding:2px 16px 0;font-size:12px;opacity:.7;text-align:center}
+#estado{position:absolute;left:8px;bottom:calc(8px + env(safe-area-inset-bottom) + 64px + 8px);z-index:900;max-width:min(86%,340px);font-size:12px;line-height:1.35;padding:6px 10px;border-radius:8px;background:rgba(15,27,45,.8);border:1px solid rgba(255,255,255,.2)}
+#cuenta{flex:none;margin-left:auto;text-align:right;font-size:12px;line-height:1.2;white-space:nowrap}
+#cuenta b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 
 
 /* Hoja del QR para imprimir */
@@ -67,6 +69,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       <h1>Vehículo con monitoreo satelital activo</h1>
       <p>Posición de la unidad transmitida en tiempo real</p>
     </div>
+    <div id="cuenta" aria-live="off">Tiempo restante<b id="cuentaTiempo">--:--</b></div>
   </header>
   <div id="mapa" role="img" aria-label="Mapa con la posición del vehículo"></div>
   <div class="controles" aria-label="Controles de la central de monitoreo">
@@ -75,12 +78,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">⛔</span>PARAR MOTOR</button>
     <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">🆘</span>SOS</button>
   </div>
-  <p class="nota">Funciones habilitadas solo para la central de monitoreo</p>
-  <div class="datos">
-    <span id="coords">Buscando señal…</span>
-    <span id="hora"></span>
-    <span id="verif" role="status"></span>
-  </div>
+  <div id="estado"><span id="verif" role="status">Validando ubicación…</span><span id="coords" hidden></span><span id="hora" hidden></span></div>
 </div>
 
 <!-- 2) Lo que ve si vuelve a abrir el QR después del viaje -->
@@ -208,7 +206,24 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     return inicio + MINUTOS_DE_VIAJE * 60 * 1000 - Date.now();
   }
 
+  // Cuenta regresiva del tiempo que le queda (se calcula con la hora de inicio guardada en el teléfono)
+  let relojCuenta = null;
+  function pintarCuenta() {
+    const inicio = leerInicio();
+    const resta = inicio ? inicio + MINUTOS_DE_VIAJE * 60 * 1000 - Date.now() : 0;
+    const seg = Math.max(0, Math.ceil(resta / 1000));
+    const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), x = seg % 60;
+    const dos = (n) => String(n).padStart(2, "0");
+    $("cuentaTiempo").textContent = (h ? h + ":" + dos(m) : dos(m)) + ":" + dos(x);
+  }
+  function arrancarCuenta() {
+    clearInterval(relojCuenta);
+    pintarCuenta();
+    relojCuenta = setInterval(pintarCuenta, 1000);
+  }
+
   function terminarViaje() {
+    clearInterval(relojCuenta);
     if (seguimiento !== null) navigator.geolocation.clearWatch(seguimiento);
     seguimiento = null;
     clearTimeout(reloj);
@@ -271,6 +286,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     if (!("geolocation" in navigator)) { errorUbicacion({ code: 2 }); return; }
     lejosSeguidas = 0;
     clearTimeout(reloj);
+    arrancarCuenta();
     reloj = setTimeout(terminarViaje, resta);   // cuando se cumple el tiempo, se cierra solo
     if (seguimiento !== null) navigator.geolocation.clearWatch(seguimiento);
     seguimiento = navigator.geolocation.watchPosition(nuevaPosicion, errorUbicacion, {
@@ -298,6 +314,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     seguimiento = null;
     clearTimeout(reloj);
     clearInterval(relojVerif);
+    clearInterval(relojCuenta);
     relojVerif = null;
     const direccion = location.origin + location.pathname + (CHOFER ? "?c=" + CHOFER : "");
     $("direccion").textContent = direccion;
