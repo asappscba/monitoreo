@@ -45,6 +45,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #verif.ok{color:var(--acento)}
 #verif.aviso-v{color:var(--alerta)}
 #estado{position:absolute;left:8px;bottom:calc(8px + env(safe-area-inset-bottom) + 64px + 8px);z-index:900;max-width:min(86%,340px);font-size:12px;line-height:1.35;padding:6px 10px;border-radius:8px;background:rgba(15,27,45,.8);border:1px solid rgba(255,255,255,.2)}
+/* El cartel de OpenStreetMap queda arriba de los botones y del aviso, sin taparlos */
+.leaflet-bottom{bottom:calc(8px + env(safe-area-inset-bottom) + 64px + 8px + 40px)}
 #cuenta{flex:none;margin-left:auto;text-align:right;font-size:12px;line-height:1.2;white-space:nowrap}
 #cuenta b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 
