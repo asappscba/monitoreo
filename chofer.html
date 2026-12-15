@@ -51,6 +51,10 @@ button:disabled{opacity:.6;cursor:wait}
 #estadoUbi{font-size:14px;margin:8px 0 0}
 #estadoUbi.ok{color:var(--acento)}
 #estadoUbi.mal{color:var(--error)}
+.dato-copia{display:block;font-size:13px;background:#0b1524;border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:8px 10px;word-break:break-all;margin:4px 0 0;user-select:all}
+#estadoTraccar{font-size:14px;margin:10px 0 0}
+#estadoTraccar.ok{color:var(--acento)}
+#estadoTraccar.mal{color:var(--error)}
 .vacio{font-size:14px;opacity:.7;margin:0}
 .contador{display:inline-block;min-width:24px;padding:0 7px;border-radius:12px;background:var(--acento);color:#06240f;font-size:13px;text-align:center;margin-left:6px}
 #linkRegistro{display:block;font-size:13px;opacity:.8;word-break:break-all;margin-top:4px}
@@ -120,9 +124,28 @@ button:disabled{opacity:.6;cursor:wait}
     <h1 id="saludo">Hola</h1>
     <p class="sub" id="cuenta"></p>
 
+    <div class="tarjeta" id="cajaTraccar">
+      <h2>Ubicación del auto con Traccar</h2>
+      <p class="ayuda" style="margin-top:0">Instalá la app <strong>Traccar Client</strong> en el celular del auto y cargale estos dos datos. Queda andando en segundo plano aunque uses Uber. <strong>El pasajero nunca ve tu ubicación.</strong></p>
+      <div id="datosTraccar" hidden>
+        <label>Dirección del servidor</label>
+        <code id="urlTraccar" class="dato-copia"></code>
+        <button id="btnCopiarUrl" type="button" class="secundario">Copiar dirección</button>
+        <label>Identificador del dispositivo (tu código secreto)</label>
+        <code id="codigoTraccar" class="dato-copia"></code>
+        <div class="fila">
+          <button id="btnCopiarCodigo" type="button" class="secundario">Copiar código</button>
+          <button id="btnNuevoCodigo" type="button" class="secundario">Cambiar código</button>
+        </div>
+        <p class="ayuda">No compartas este código: es distinto del QR, que es público. Si se te filtra, tocá <strong>Cambiar código</strong> y cargá el nuevo en Traccar.</p>
+      </div>
+      <p id="estadoTraccar" role="status">Cargando…</p>
+      <p id="msgTraccar" class="msg" role="status"></p>
+    </div>
+
     <div class="tarjeta" id="cajaUbi">
-      <h2>Ubicación del auto</h2>
-      <p class="ayuda" style="margin-top:0">Se usa para chequear que el pasajero esté cerca del auto. <strong>El pasajero nunca la ve.</strong> Activala al empezar el día, y después podés usar Uber en otra pantalla. No cierres esta app.</p>
+      <h2>Ubicación desde esta página (respaldo)</h2>
+      <p class="ayuda" style="margin-top:0">Alternativa a Traccar: manda la ubicación solo mientras esta página se mantiene abierta, y el celular suele cortarla en segundo plano. Si usás Traccar, dejala apagada.</p>
       <button id="btnUbi" type="button">Activar ubicación del auto</button>
       <p id="estadoUbi" role="status">Apagada.</p>
       <p class="ayuda">Si en el celular se corta sola: en <strong>Ajustes &gt; Aplicaciones</strong> buscá esta app y poné la batería en <strong>Sin restricciones</strong>.</p>
@@ -291,6 +314,7 @@ button:disabled{opacity:.6;cursor:wait}
     let quiere = false;
     try { quiere = localStorage.getItem(CLAVE_UBI) === "1"; } catch (e) {}
     if (quiere) prenderUbicacion();
+    cargarTraccar();
 
     // ¿Sos el administrador? (lo decide la base de datos, no esta página)
     const r = await sb.rpc("es_admin");
@@ -410,6 +434,74 @@ button:disabled{opacity:.6;cursor:wait}
     if (document.visibilityState !== "visible" || vigilia === null) return;
     pedirPantalla();
     if (Date.now() - ultimoEnvio > 30000) prenderVigilia();
+  });
+
+  // ---------- Ubicación con Traccar ----------
+  // El código secreto del chofer y la hora de su última ubicación. Si todavía no se corrió
+  // sql/4-traccar.sql en Supabase, la tarjeta avisa y el resto del panel sigue andando.
+  let relojTraccar = null;
+
+  function urlTraccar() {
+    return (CONFIG.SUPABASE_URL || "").replace(/\/+$/, "") + "/functions/v1/ubicacion";
+  }
+
+  function hace(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return "hace " + s + " s";
+    if (s < 3600) return "hace " + Math.round(s / 60) + " min";
+    return "hace " + Math.round(s / 3600) + " h";
+  }
+
+  async function actualizarEstadoTraccar() {
+    const p = $("estadoTraccar");
+    if (!usuario || $("datosTraccar").hidden) return;
+    const { data, error } = await sb.rpc("chofer_ultima_posicion");
+    if (error) return;
+    if (!data) { p.textContent = "Todavía no llegó ninguna ubicación."; p.className = ""; return; }
+    const t = new Date(data), edad = Date.now() - t.getTime();
+    const hora = t.toLocaleTimeString("es-AR", { hourCycle: "h23" });
+    if (edad < 90000) { p.textContent = "Llegando bien · última ubicación " + hora + " (" + hace(edad) + ")"; p.className = "ok"; }
+    else { p.textContent = "Última ubicación " + hora + " (" + hace(edad) + "). Revisá que Traccar esté prendida."; p.className = "mal"; }
+  }
+
+  async function cargarTraccar() {
+    $("datosTraccar").hidden = true;
+    $("estadoTraccar").textContent = "Cargando…";
+    $("estadoTraccar").className = "";
+    mensaje("msgTraccar", "", true);
+    const { data, error } = await sb.from("choferes").select("token_ubicacion").eq("id", usuario.id).maybeSingle();
+    if (error || !data || !data.token_ubicacion) {
+      $("estadoTraccar").textContent = "Todavía falta un paso en Supabase: correr el archivo sql/4-traccar.sql.";
+      $("estadoTraccar").className = "mal";
+      return;
+    }
+    $("urlTraccar").textContent = urlTraccar();
+    $("codigoTraccar").textContent = data.token_ubicacion;
+    $("datosTraccar").hidden = false;
+    await actualizarEstadoTraccar();
+    clearInterval(relojTraccar);
+    relojTraccar = setInterval(actualizarEstadoTraccar, 10000);
+  }
+
+  async function copiar(texto, quien) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      mensaje("msgTraccar", quien + " copiado. Pegalo en Traccar Client.", true);
+    } catch (e) {
+      mensaje("msgTraccar", "No se pudo copiar solo. Tocá el texto, mantené apretado y elegí Copiar.", false);
+    }
+  }
+
+  $("btnCopiarUrl").addEventListener("click", () => copiar($("urlTraccar").textContent, "Dirección"));
+  $("btnCopiarCodigo").addEventListener("click", () => copiar($("codigoTraccar").textContent, "Código"));
+  $("btnNuevoCodigo").addEventListener("click", async () => {
+    if (!confirm("¿Cambiar el código? El que tenés cargado en Traccar deja de funcionar y tenés que cargar el nuevo.")) return;
+    $("btnNuevoCodigo").disabled = true;
+    const { data, error } = await sb.rpc("chofer_nuevo_token");
+    $("btnNuevoCodigo").disabled = false;
+    if (error || !data) { mensaje("msgTraccar", enCastellano(error || "no se pudo cambiar"), false); return; }
+    $("codigoTraccar").textContent = data;
+    mensaje("msgTraccar", "Código nuevo listo. Cargalo en Traccar Client.", true);
   });
 
   // ---------- Consola del administrador ----------
@@ -532,7 +624,7 @@ button:disabled{opacity:.6;cursor:wait}
 
     // Si la sesión se cierra sola (o desde otro lado), volvemos al login
     sb.auth.onAuthStateChange((evento) => {
-      if (evento === "SIGNED_OUT") setTimeout(() => { usuario = null; apagarUbicacion(true); mostrar("vistaLogin"); }, 0);
+      if (evento === "SIGNED_OUT") setTimeout(() => { usuario = null; clearInterval(relojTraccar); apagarUbicacion(true); mostrar("vistaLogin"); }, 0);
     });
 
     const { data } = await sb.auth.getSession();
