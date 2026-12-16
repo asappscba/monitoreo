@@ -409,7 +409,7 @@ ol.pasos li{margin:0 0 12px}
           <button id="btnImprimir" type="button">Imprimir QR</button>
           <a id="btnProbar" class="boton secundario" target="_blank" rel="noopener">Probar como pasajero</a>
         </div>
-        <p class="ayuda">"Probar como pasajero" abre la página que ve el pasajero. Si ya la probaste y querés empezar de cero, agregale <strong>#reiniciar</strong> al final de la dirección.</p>
+        <p class="ayuda">"Probar como pasajero" abre la página que ve el pasajero y siempre arranca de cero (con todos los minutos), así podés probarla las veces que quieras.</p>
       </div>
       <form id="formMinutos" class="tarjeta">
         <h2>Validez del QR</h2>
@@ -792,7 +792,7 @@ ol.pasos li{margin:0 0 12px}
   function prepararQR() {
     const dir = direccionPasajero();
     $("direccion").textContent = dir;
-    $("btnProbar").href = dir;
+    $("btnProbar").href = dir + "#reiniciar";   // la prueba siempre arranca de cero
     dibujarQR($("codigo"), dir);
     dibujarQR($("hojaCodigo"), dir);
     $("minutos").value = perfil.minutos;
