@@ -120,6 +120,14 @@ button:disabled{opacity:.6;cursor:wait}
 .lista button{margin-top:8px;min-height:40px;padding:8px 14px}
 .vacio{font-size:14px;color:var(--suave);margin:0}
 #msgConsola:empty{display:none}
+.interruptor{display:flex;align-items:center;gap:12px;cursor:pointer;font-weight:600}
+.interruptor input{position:absolute;opacity:0;width:1px;height:1px}
+.interruptor .pista{flex:none;width:50px;height:28px;border-radius:14px;background:var(--campo);border:1px solid var(--borde);position:relative;transition:background .15s}
+.interruptor .pista::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--suave);transition:transform .15s,background .15s}
+.interruptor input:checked + .pista{background:var(--acento)}
+.interruptor input:checked + .pista::after{transform:translateX(22px);background:#fff}
+.interruptor input:focus-visible + .pista{outline:3px solid var(--texto);outline-offset:2px}
+.interruptor input:disabled + .pista{opacity:.5}
 .contador{display:inline-block;min-width:24px;padding:0 7px;border-radius:12px;background:var(--acento);color:var(--sobre-acento);font-size:13px;text-align:center;margin-left:6px}
 #linkRegistro{display:block;font-size:13px;color:var(--suave);word-break:break-all;margin-top:4px}
 
@@ -427,6 +435,16 @@ ol.pasos li{margin:0 0 12px}
           <button id="btnActualizar" type="button" class="secundario">Actualizar lista</button>
         </div>
         <p id="msgConsola" class="msg" role="status" style="flex-basis:100%;margin:0"></p>
+      </div>
+      <div class="tarjeta" id="tarjetaAuto" hidden>
+        <label class="interruptor"><input type="checkbox" id="swAuto"><span class="pista" aria-hidden="true"></span><span>Aprobar automáticamente a los que se registren</span></label>
+        <p class="ayuda" id="textoAuto" style="margin-bottom:0"></p>
+      </div>
+      <div class="tarjeta" id="tarjetaInvit" hidden>
+        <h2 style="margin-top:0">Invitaciones de un solo uso</h2>
+        <p class="ayuda">Quien se registra con una invitación queda aprobado aunque el interruptor esté apagado. Cada link sirve una sola vez.</p>
+        <button id="btnInvitar" type="button">Crear invitación</button>
+        <ul id="listaInvitaciones" class="lista" style="margin-top:8px"></ul>
       </div>
       <div class="listas">
         <div class="tarjeta"><h2>Pendientes <span id="nPendientes" class="contador">0</span></h2><ul id="listaPendientes" class="lista"></ul></div>
@@ -915,7 +933,73 @@ ol.pasos li{margin:0 0 12px}
       [{ texto: "Volver a autorizar", estado: "activo", secundario: true }],
       "No hay nadie dado de baja.");
     mensaje("msgConsola", "", true);
+    cargarAjustes().catch(() => {});
   }
+
+  // ---------- Aprobación automática e invitaciones (necesita 7-autoaprobar.sql) ----------
+  const textoAuto = (on) => on
+    ? "PRENDIDO: todo el que se registre queda activo en el momento."
+    : "APAGADO: el que se registre queda pendiente hasta que lo autorices.";
+
+  async function cargarAjustes() {
+    const [a, l] = await Promise.all([sb.rpc("admin_autoaprobar_leer"), sb.rpc("admin_invitaciones_lista")]);
+    if (a.error || l.error) { $("tarjetaAuto").hidden = true; $("tarjetaInvit").hidden = true; return; }   // falta correr el SQL 7
+    $("tarjetaAuto").hidden = false;
+    $("tarjetaInvit").hidden = false;
+    $("swAuto").checked = a.data === true;
+    $("textoAuto").textContent = textoAuto(a.data === true);
+    const lista = $("listaInvitaciones");
+    lista.replaceChildren();
+    const invs = Array.isArray(l.data) ? l.data : [];
+    if (!invs.length) {
+      const li = document.createElement("li"); li.className = "vacio"; li.textContent = "No hay invitaciones sin usar."; lista.appendChild(li);
+    }
+    for (const inv of invs) {
+      const li = document.createElement("li");
+      const q = document.createElement("div"); q.className = "dato"; q.textContent = "Invitación creada el " + fecha(inv.creada);
+      const fila = document.createElement("div"); fila.className = "fila";
+      const b1 = document.createElement("button"); b1.type = "button"; b1.textContent = "Compartir";
+      b1.addEventListener("click", () => compartirInvitacion(inv.codigo));
+      const b2 = document.createElement("button"); b2.type = "button"; b2.className = "secundario"; b2.textContent = "Borrar";
+      b2.addEventListener("click", async () => {
+        if (!confirm("¿Borrar esta invitación? El link deja de servir.")) return;
+        const { error } = await sb.rpc("admin_invitacion_borrar", { p_codigo: inv.codigo });
+        if (error) { mensaje("msgConsola", enCastellano(error), false); return; }
+        cargarAjustes();
+      });
+      fila.append(b1, b2); li.append(q, fila); lista.appendChild(li);
+    }
+  }
+
+  async function compartirInvitacion(codigo) {
+    const link = linkRegistro() + "?i=" + codigo;
+    const texto = "Registrate acá para tener tu QR de monitoreo (el link sirve una sola vez):";
+    if (navigator.share) {
+      try { await navigator.share({ title: "Invitación", text: texto, url: link }); } catch (e) {}
+      return;
+    }
+    try { await navigator.clipboard.writeText(link); mensaje("msgConsola", "Link copiado. Pegalo en WhatsApp.", true); }
+    catch (e) { mensaje("msgConsola", "No se pudo copiar el link.", false); }
+  }
+
+  $("btnInvitar").addEventListener("click", async () => {
+    $("btnInvitar").disabled = true;
+    const { data, error } = await sb.rpc("admin_invitacion_nueva");
+    $("btnInvitar").disabled = false;
+    if (error) { mensaje("msgConsola", enCastellano(error), false); return; }
+    await cargarAjustes();
+    if (data) compartirInvitacion(data);
+  });
+
+  $("swAuto").addEventListener("change", async () => {
+    const quiere = $("swAuto").checked;
+    if (quiere && !confirm("Si lo prendés, cualquiera que tenga el link de registro queda aprobado en el momento. ¿Seguro?")) { $("swAuto").checked = false; return; }
+    $("swAuto").disabled = true;
+    const { error } = await sb.rpc("admin_autoaprobar_cambiar", { p_activo: quiere });
+    $("swAuto").disabled = false;
+    if (error) { $("swAuto").checked = !quiere; mensaje("msgConsola", enCastellano(error), false); return; }
+    $("textoAuto").textContent = textoAuto(quiere);
+  });
 
   async function cambiarEstado(c, estado, btn) {
     const nombre = c.nombre || c.email || "este chofer";
