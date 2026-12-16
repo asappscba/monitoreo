@@ -78,7 +78,8 @@ a{color:var(--acento)}
   <!-- Formulario -->
   <section id="vistaForm" hidden>
     <h1>Registro de choferes</h1>
-    <p class="sub">Completá tus datos. Tu cuenta queda pendiente hasta que el administrador la autorice.</p>
+    <p class="sub" id="subForm">Completá tus datos. Tu cuenta queda pendiente hasta que el administrador la autorice.</p>
+    <p class="sub" id="avisoInvitacion" hidden style="color:var(--acento)">✔ Tenés una invitación: tu cuenta queda aprobada apenas te registrés.</p>
     <form id="formRegistro" class="tarjeta" novalidate>
       <div class="foto">
         <div id="avatarVista" class="avatar" aria-hidden="true">?</div>
@@ -133,6 +134,10 @@ a{color:var(--acento)}
   const $ = (id) => document.getElementById(id);
   const CONFIG = window.CONFIG || {};
   let sb = null;
+  // Invitación de un solo uso (viene en el link: registro.html?i=<código>)
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const pedido = new URLSearchParams(location.search).get("i") || "";
+  const INVITACION = UUID.test(pedido) ? pedido.toLowerCase() : "";
 
   // ---------- Foto de perfil (misma idea que en el panel) ----------
   const AVATARES = {
@@ -219,6 +224,10 @@ a{color:var(--acento)}
       return;
     }
     sb = window.supabase.createClient(url, clave);
+    if (INVITACION) {
+      // Solo avisa si la invitación todavía sirve (la base contesta sí o no)
+      sb.rpc("invitacion_valida", { p_codigo: INVITACION }).then((r) => { $("avisoInvitacion").hidden = !(r && r.data === true); }).catch(() => {});
+    }
     const { data } = await sb.auth.getSession();
     if (data && data.session) {
       $("cuentaAbierta").textContent = data.session.user.email || "";
@@ -251,7 +260,7 @@ a{color:var(--acento)}
     const { data, error } = await sb.auth.signUp({
       email,
       password: clave,
-      options: { data: { nombre, celular, bio: $("bio").checked } }
+      options: { data: { nombre, celular, bio: $("bio").checked, invitacion: INVITACION } }
     });
     $("btnRegistrar").disabled = false;
     if (error) { $("msg").textContent = enCastellano(error); return; }
@@ -261,6 +270,18 @@ a{color:var(--acento)}
       try { await sb.from("choferes").update({ avatar }).eq("id", data.user.id); } catch (err) { /* sin foto por ahora */ }
     }
     try { localStorage.setItem("bioAutorizada", $("bio").checked ? "1" : "0"); } catch (err) {}
+
+    // ¿Quedó aprobado al instante (interruptor prendido o invitación)? Solo se puede saber con sesión abierta.
+    let aprobado = false;
+    if (data && data.session && data.user) {
+      try {
+        const r = await sb.from("choferes").select("estado").eq("id", data.user.id).maybeSingle();
+        aprobado = !!(r && r.data && r.data.estado === "activo");
+      } catch (err) { /* se queda con el texto de pendiente */ }
+    }
+    if (aprobado) {
+      $("textoListo").textContent = "Tu cuenta ya está aprobada. Entrá al panel con tu email y contraseña para ver tu QR.";
+    }
 
     // Si Supabase pide confirmar el email, no hay sesión todavía
     if (!data || !data.session) {
