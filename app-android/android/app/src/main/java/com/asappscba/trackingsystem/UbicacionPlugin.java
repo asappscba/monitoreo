@@ -1,13 +1,17 @@
 package com.asappscba.trackingsystem;
 
 import android.Manifest;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.PowerManager;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
@@ -16,6 +20,7 @@ import android.provider.Settings;
 import android.webkit.WebView;
 
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.core.content.pm.PackageInfoCompat;
 
 import com.getcapacitor.JSObject;
@@ -25,6 +30,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+
+import java.io.File;
 
 /**
  * Puente entre el panel (chofer.html) y el servicio que manda la ubicación.
@@ -168,6 +175,70 @@ public class UbicacionPlugin extends Plugin {
                 call.reject("no se pudo abrir la impresión: " + e.getMessage());
             }
         });
+    }
+
+    /**
+     * Baja la versión nueva de la app (solo desde el GitHub del proyecto) y abre la instalación de Android.
+     * Android siempre pide confirmar con un toque en "Actualizar": no se puede instalar en silencio.
+     */
+    @PluginMethod
+    public void actualizar(final PluginCall call) {
+        final Context c = getContext().getApplicationContext();
+        String url = call.getString("url");
+        if (url == null || !url.startsWith("https://github.com/asappscba/monitoreo/releases/download/")) {
+            call.reject("dirección no permitida");
+            return;
+        }
+        JSObject r = new JSObject();
+        if (Build.VERSION.SDK_INT >= 26 && !c.getPackageManager().canRequestPackageInstalls()) {
+            // Primero hay que permitir que esta app instale actualizaciones
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+            } catch (Exception e) { /* sin pantalla para abrir */ }
+            r.put("permiso", false);
+            call.resolve(r);
+            return;
+        }
+        try {
+            final File archivo = new File(c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "tracking-system-nueva.apk");
+            if (archivo.exists()) archivo.delete();
+            DownloadManager dm = (DownloadManager) c.getSystemService(Context.DOWNLOAD_SERVICE);
+            DownloadManager.Request pedido = new DownloadManager.Request(Uri.parse(url))
+                    .setTitle("TRACKING SYSTEM: versión nueva")
+                    .setMimeType("application/vnd.android.package-archive")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, "tracking-system-nueva.apk");
+            final long id = dm.enqueue(pedido);
+            BroadcastReceiver fin = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, Intent intent) {
+                    if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
+                    try { ctx.unregisterReceiver(this); } catch (Exception e) { /* ya estaba */ }
+                    instalarApk(ctx, archivo);
+                }
+            };
+            ContextCompat.registerReceiver(c, fin, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED);
+            r.put("permiso", true);
+            r.put("descargando", true);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("no se pudo bajar: " + e.getMessage());
+        }
+    }
+
+    private static void instalarApk(Context ctx, File archivo) {
+        try {
+            if (!archivo.exists() || archivo.length() < 100_000) return;
+            Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", archivo);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+        } catch (Exception e) {
+            // Si Android no deja abrirlo solo, queda la notificación de descarga para tocarla
+        }
     }
 
     @PluginMethod
