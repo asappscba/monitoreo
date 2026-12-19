@@ -422,7 +422,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   // Elige qué mostrar según lo que venga después del # en la dirección
   function arrancar() {
     if (location.hash === "#qr") { mostrarQR(); return; }
-    if (new URLSearchParams(location.search).get("prueba")) document.getElementById("btnVolver").hidden = false;   // solo cuando el chofer prueba
+    // "Volver al panel": solo si es una prueba (prueba=1) Y este celular tiene la sesión del chofer abierta.
+    // Un pasajero de verdad nunca tiene esa sesión, así que nunca lo ve.
+    try {
+      const esPrueba = new URLSearchParams(location.search).get("prueba");
+      const hayChofer = Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k));
+      if (esPrueba && hayChofer) document.getElementById("btnVolver").hidden = false;
+    } catch (e) { /* sin almacenamiento: no se muestra */ }
     if (location.hash === "#reiniciar") {          // para que vos puedas probarla de nuevo
       try { localStorage.removeItem(CLAVE); } catch (e) {}
       history.replaceState(null, "", location.pathname + location.search);
