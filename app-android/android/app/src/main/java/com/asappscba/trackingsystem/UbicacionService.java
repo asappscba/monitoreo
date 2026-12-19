@@ -1,0 +1,176 @@
+package com.asappscba.trackingsystem;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Servicio en primer plano (con el aviso fijo en la barra): mientras está prendido manda la ubicación
+ * del auto cada ~10 segundos a la misma dirección que usaba Traccar, con el mismo código secreto.
+ * El pasajero nunca ve esa ubicación: la base solo contesta cerca / lejos.
+ */
+public class UbicacionService extends Service implements LocationListener {
+
+    static final String PREFS = "ubicacion";
+    static final String CANAL = "ubicacion_auto";
+    static final int ID_AVISO = 4101;
+    static final long CADA_MS = 10_000;
+
+    /** Para que el panel sepa si el servicio está andando. */
+    static volatile boolean corriendo = false;
+
+    private LocationManager lm;
+    private ExecutorService envios;
+    private long ultimoEnvioReloj = 0;
+
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        envios = Executors.newSingleThreadExecutor();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        SharedPreferences p = prefs(this);
+        if (!p.getBoolean("activo", false)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        try {
+            Notification aviso = armarAviso();
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(ID_AVISO, aviso, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            } else {
+                startForeground(ID_AVISO, aviso);
+            }
+        } catch (Exception e) {
+            // Sin permiso de ubicación (o Android no deja arrancar desde acá): no hacemos nada raro.
+            p.edit().putInt("ultimoCodigo", -2).apply();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        escuchar();
+        corriendo = true;
+        return START_STICKY;
+    }
+
+    private Notification armarAviso() {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && nm != null) {
+            NotificationChannel canal = new NotificationChannel(CANAL, "Ubicación del auto", NotificationManager.IMPORTANCE_LOW);
+            canal.setDescription("Aviso fijo mientras la app manda la ubicación del auto");
+            canal.setShowBadge(false);
+            nm.createNotificationChannel(canal);
+        }
+        Intent abrir = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        PendingIntent pi = abrir == null ? null : PendingIntent.getActivity(
+                this, 0, abrir, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CANAL)
+                : new Notification.Builder(this);
+        b.setContentTitle("TRACKING SYSTEM")
+                .setContentText("Monitoreo activo · enviando la ubicación del auto")
+                .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true);
+        if (pi != null) b.setContentIntent(pi);
+        return b.build();
+    }
+
+    private void escuchar() {
+        try {
+            lm.removeUpdates(this);
+            if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5_000, 0f, this, Looper.getMainLooper());
+            }
+            if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 10_000, 0f, this, Looper.getMainLooper());
+            }
+        } catch (SecurityException e) {
+            prefs(this).edit().putInt("ultimoCodigo", -2).apply();
+            stopSelf();
+        }
+    }
+
+    @Override
+    public void onLocationChanged(Location l) {
+        if (l == null) return;
+        if (l.hasAccuracy() && l.getAccuracy() > 200f) return;                 // lectura muy mala: la ignoramos
+        if (System.currentTimeMillis() - l.getTime() > 60_000) return;          // lectura vieja
+        long ahora = SystemClock.elapsedRealtime();
+        if (ahora - ultimoEnvioReloj < CADA_MS - 1_000) return;                 // no mandar más seguido que cada ~10 s
+        ultimoEnvioReloj = ahora;
+        enviar(l);
+    }
+
+    private void enviar(final Location l) {
+        final SharedPreferences p = prefs(this);
+        final String base = p.getString("url", "");
+        final String token = p.getString("token", "");
+        if (!base.startsWith("https://") || token.isEmpty()) return;
+        envios.execute(() -> {
+            int codigo = -1;
+            HttpURLConnection c = null;
+            try {
+                String dir = base + "?id=" + URLEncoder.encode(token, "UTF-8")
+                        + "&lat=" + String.format(Locale.US, "%.7f", l.getLatitude())
+                        + "&lon=" + String.format(Locale.US, "%.7f", l.getLongitude())
+                        + "&accuracy=" + String.format(Locale.US, "%.0f", l.hasAccuracy() ? l.getAccuracy() : 0f)
+                        + "&timestamp=" + (l.getTime() / 1000);
+                c = (HttpURLConnection) new URL(dir).openConnection();
+                c.setConnectTimeout(10_000);
+                c.setReadTimeout(10_000);
+                c.setRequestMethod("GET");
+                codigo = c.getResponseCode();
+            } catch (Exception e) {
+                codigo = -1; // sin internet o sin respuesta: la próxima lectura lo vuelve a intentar
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            SharedPreferences.Editor ed = p.edit().putInt("ultimoCodigo", codigo);
+            if (codigo >= 200 && codigo < 300) ed.putLong("ultimoEnvio", System.currentTimeMillis());
+            ed.apply();
+        });
+    }
+
+    @Override public void onProviderEnabled(String proveedor) { escuchar(); }
+    @Override public void onProviderDisabled(String proveedor) { }
+    @Override public void onStatusChanged(String proveedor, int estado, Bundle extras) { }
+
+    @Override
+    public void onDestroy() {
+        corriendo = false;
+        try { lm.removeUpdates(this); } catch (Exception e) { /* ya estaba apagado */ }
+        envios.shutdown();
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) { return null; }
+}

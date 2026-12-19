@@ -11,6 +11,10 @@ window.CONFIG = {
   SUPABASE_KEY: "sb_publishable_LX4Ah_sw0NAUe8TwrvZpLg_Xb7a2KhI",
 
   // Minutos que se usan si algo falla o si el QR no es de ningún chofer
-  MINUTOS_POR_DEFECTO: 60
+  MINUTOS_POR_DEFECTO: 60,
+
+  // 3) Versión de la parte web (se ve en el menú del panel, en el mapa del pasajero y en el registro).
+  //    Se sube a mano en cada cambio: 1er número = cambio grande, 2do = función nueva, 3ro = arreglo chico.
+  VERSION: "2.1.0"
 
 };

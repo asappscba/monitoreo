@@ -221,6 +221,14 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 #estadoTraccar{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--tarjeta-2);border:1px solid var(--borde)}
 #estadoTraccar::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--suave);flex:none}
 #estadoTraccar.ok{color:var(--acento)}
+#estadoApp{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--tarjeta-2);border:1px solid var(--borde)}
+#estadoApp::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--suave);flex:none}
+#estadoApp.ok{color:var(--acento)}
+#estadoApp.ok::before{background:var(--acento)}
+#estadoApp.mal{color:var(--error)}
+#estadoApp.mal::before{background:var(--error)}
+#tarjetaApp .fila{margin-top:12px}
+.cajon-version{padding:0 24px 16px;font-size:11px;color:var(--suave);letter-spacing:.3px}
 #estadoTraccar.ok::before{background:var(--acento)}
 #estadoTraccar.mal{color:var(--error)}
 #estadoTraccar.mal::before{background:var(--error)}
@@ -386,12 +394,13 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     <div class="cajon-rotulo">Menú</div>
     <a class="item" href="#" data-pantalla=""><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span> Mapa</a>
     <a class="item" href="#perfil" data-pantalla="perfil"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span> Perfil</a>
-    <a class="item" href="#traccar" data-pantalla="traccar"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="2"/><path d="M12 13v8M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg></span> Conectar Traccar</a>
+    <a class="item" href="#traccar" data-pantalla="traccar"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="2"/><path d="M12 13v8M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg></span> Ubicación del auto</a>
     <a class="item" href="#qr" data-pantalla="qr"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20.5 14v.01M14 20.5h.01M17.5 20.5h3v-3"/></svg></span> Mi QR</a>
     <a class="item" id="menuConsola" href="#consola" data-pantalla="consola" hidden><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg></span> Consola de choferes</a>
     <div class="sep"></div>
     <button class="item" id="menuSalir" type="button"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></svg></span> Salir</button>
     <div class="cajon-pie"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6l-8-3z"/><circle cx="12" cy="11" r="3"/><path d="M12 5.5v2.5M12 14v2.5M6.5 11H9M15 11h2.5"/></svg> TRACKING SYSTEM</div>
+    <div class="cajon-version" id="versionPanel"></div>
   </nav>
 
   <!-- Perfil -->
@@ -453,6 +462,26 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   <!-- Conectar Traccar -->
   <section id="pantalla_traccar" class="pantalla" hidden>
     <div class="contenido">
+      <!-- Solo se ve dentro de la app de Android -->
+      <div class="tarjeta" id="tarjetaApp" hidden>
+        <span class="eyebrow">Ubicación desde esta app</span>
+        <p class="ayuda" style="margin-top:0">La app manda la ubicación de tu auto aunque uses Uber o tengas la pantalla bloqueada. Mientras está activa ves un aviso fijo en la barra del celular: es normal y hace falta para que Android no la duerma. <strong>El pasajero nunca ve tu ubicación.</strong></p>
+        <ol class="pasos">
+          <li>Tocá <strong>Activar ubicación</strong>.</li>
+          <li>Cuando Android pregunte, elegí <strong>Permitir todo el tiempo</strong> (si no sale, usá <strong>Abrir ajustes de la app</strong> &gt; <strong>Permisos</strong> &gt; <strong>Ubicación</strong>) y permití las notificaciones.</li>
+          <li>Tocá <strong>Quitar restricción de batería</strong> y elegí <strong>Permitir</strong>.</li>
+        </ol>
+        <div class="fila">
+          <button id="btnAppActivar" type="button">Activar ubicación</button>
+          <button id="btnAppDetener" type="button" class="secundario" hidden>Detener</button>
+          <button id="btnAppBateria" type="button" class="secundario" hidden>Quitar restricción de batería</button>
+          <button id="btnAppAjustes" type="button" class="secundario" hidden>Abrir ajustes de la app</button>
+        </div>
+        <p id="estadoApp" role="status">Cargando…</p>
+        <p id="msgApp" class="msg" role="status"></p>
+        <p class="ayuda">Si activás esto, apagá Traccar Client para que no mande dos veces.</p>
+      </div>
+
       <div class="tarjeta">
         <span class="eyebrow">Ubicación del auto</span>
         <p class="ayuda" style="margin-top:0">Traccar Client es una app gratis que manda la ubicación de tu auto aunque uses Uber. <strong>El pasajero nunca ve tu ubicación:</strong> solo se usa para chequear que esté cerca del auto.</p>
@@ -651,7 +680,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   }
 
   // ---------- Navegación entre pantallas (con el botón "atrás" del celular) ----------
-  const PANTALLAS = { perfil: "Perfil", traccar: "Conectar Traccar", qr: "Mi QR", consola: "Consola de choferes" };
+  const PANTALLAS = { perfil: "Perfil", traccar: "Ubicación del auto", qr: "Mi QR", consola: "Consola de choferes" };
   const tiene = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   function abrirCajon() { $("cajon").classList.add("abierto"); $("velo").hidden = false; }
@@ -677,6 +706,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (h === "" && mapa) setTimeout(() => mapa.invalidateSize(), 60);
     if (h === "consola") cargarConsola();
     if (h === "" || h === "traccar") traerEstado();
+    if (h === "traccar") refrescarApp();
   }
   window.addEventListener("hashchange", enrutar);
   $("cajon").addEventListener("click", (e) => { if (e.target.closest("a.item")) cerrarCajon(); });
@@ -923,6 +953,122 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     perfil.minutos = minutos;
     mensaje("msgMinutos", "Guardado. Los pasajeros que escaneen desde ahora tienen " + minutos + " minutos.", true);
   });
+
+  // ---------- Ubicación desde la app de Android ----------
+  // (solo existe dentro de la app; en el navegador no hace nada)
+  let pluginUbic;
+  function ubic() {
+    if (pluginUbic !== undefined) return pluginUbic;
+    pluginUbic = null;
+    try {
+      const C = window.Capacitor;
+      if (C && C.isNativePlatform && C.isNativePlatform()) {
+        pluginUbic = (C.Plugins && C.Plugins.Ubicacion) || (C.registerPlugin ? C.registerPlugin("Ubicacion") : null);
+      }
+    } catch (e) { pluginUbic = null; }
+    return pluginUbic;
+  }
+
+  let tokenUbicCache = null;
+  async function tokenUbic() {
+    if (tokenUbicCache) return tokenUbicCache;
+    const { data } = await sb.from("choferes").select("token_ubicacion").eq("id", usuario.id).maybeSingle();
+    tokenUbicCache = (data && data.token_ubicacion) || null;
+    return tokenUbicCache;
+  }
+
+  function pintarVersion(i) {
+    let t = "Web " + (CONFIG.VERSION || "?");
+    if (i && i.version) t += " · App " + i.version + " (build " + i.build + ")";
+    $("versionPanel").textContent = t;
+  }
+
+  function pintarApp(i) {
+    pintarVersion(i);
+    const e = $("estadoApp");
+    let texto, clase = "";
+    if (!i.activo) {
+      texto = "Apagada. Tocá Activar ubicación para que la app mande la ubicación del auto.";
+    } else if (!i.fina) {
+      texto = "Falta el permiso de ubicación. Tocá Activar ubicación y aceptalo.";
+      clase = "mal";
+    } else if (!i.segundoPlano) {
+      texto = "Funciona solo con la app abierta: falta elegir «Permitir todo el tiempo» en los permisos de ubicación.";
+      clase = "mal";
+    } else if (!i.corriendo) {
+      texto = "No está andando. Tocá Activar ubicación de nuevo.";
+      clase = "mal";
+    } else if (i.ultimoCodigo === -1) {
+      texto = "Activa, pero sin internet: reintenta sola.";
+      clase = "mal";
+    } else if (i.ultimoCodigo >= 300 || (i.ultimoCodigo > 0 && i.ultimoCodigo < 200)) {
+      texto = "Activa, pero el servidor contestó un error (" + i.ultimoCodigo + "). Probá cambiar el código desde «Conectar Traccar» abajo, o avisame.";
+      clase = "mal";
+    } else if (!i.ultimoEnvio) {
+      texto = "Activa · esperando la primera ubicación…";
+      clase = "ok";
+    } else {
+      texto = "Activa · último envío " + new Date(i.ultimoEnvio).toLocaleTimeString("es-AR");
+      clase = "ok";
+    }
+    e.textContent = texto;
+    e.className = clase;
+    $("btnAppActivar").textContent = i.activo ? "Activar de nuevo" : "Activar ubicación";
+    $("btnAppDetener").hidden = !i.activo;
+    $("btnAppBateria").hidden = !!i.sinRestriccion;
+    $("btnAppAjustes").hidden = !(i.activo && (!i.fina || !i.segundoPlano || !i.avisos));
+  }
+
+  async function refrescarApp() {
+    const u = ubic();
+    if (!u) return;
+    try { pintarApp(await u.info()); }
+    catch (e) { $("estadoApp").textContent = "No se pudo leer el estado de la app."; $("estadoApp").className = "mal"; }
+  }
+
+  async function activarApp() {
+    const u = ubic();
+    if (!u) return;
+    mensaje("msgApp", "", true);
+    const token = await tokenUbic();
+    if (!token) { mensaje("msgApp", "Todavía falta un paso en Supabase: correr el archivo sql/4-traccar.sql.", false); return; }
+    $("btnAppActivar").disabled = true;
+    try { pintarApp(await u.iniciar({ url: urlTraccar(), token })); }
+    catch (e) { mensaje("msgApp", "No se pudo activar: " + ((e && e.message) || e), false); }
+    $("btnAppActivar").disabled = false;
+  }
+
+  // Si estaba activada y por algún motivo el servicio no está andando, lo vuelve a prender sin preguntar nada
+  async function reanudarApp() {
+    const u = ubic();
+    if (!u) return;
+    $("tarjetaApp").hidden = false;
+    try {
+      const i = await u.info();
+      pintarVersion(i);
+      if (i.activo && !i.corriendo) {
+        const token = await tokenUbic();
+        if (token) await u.iniciar({ url: urlTraccar(), token, silencioso: true });
+      }
+    } catch (e) { /* sin app o sin plugin: nada que hacer */ }
+    refrescarApp();
+  }
+  $("btnAppActivar").addEventListener("click", activarApp);
+  $("btnAppDetener").addEventListener("click", async () => {
+    const u = ubic(); if (!u) return;
+    try { pintarApp(await u.detener()); } catch (e) { mensaje("msgApp", "No se pudo detener.", false); }
+  });
+  $("btnAppBateria").addEventListener("click", async () => {
+    const u = ubic(); if (!u) return;
+    try { await u.bateria(); } catch (e) { mensaje("msgApp", "No se pudo abrir esa pantalla.", false); }
+    setTimeout(refrescarApp, 1500);
+  });
+  $("btnAppAjustes").addEventListener("click", async () => {
+    const u = ubic(); if (!u) return;
+    try { await u.ajustes(); } catch (e) { mensaje("msgApp", "No se pudo abrir esa pantalla.", false); }
+  });
+  setInterval(() => { if (!$("pantalla_traccar").hidden) refrescarApp(); }, 5000);
+  pintarVersion(null);
 
   // ---------- Conectar Traccar ----------
   function urlTraccar() {
@@ -1183,6 +1329,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     iniciarGPS();
     arrancarRelojes();
     cargarTraccar();
+    reanudarApp();
     enrutar();
   }
 
