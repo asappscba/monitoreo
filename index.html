@@ -2,7 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1220">
 <title>Monitoreo satelital</title>
 <meta name="description" content="Vehículo con monitoreo satelital activo.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -11,54 +12,108 @@
    CONFIGURACIÓN: lo que más vas a querer cambiar está acá.
    ============================================================ */
 :root{
-  --fondo:#0f1b2d;      /* azul oscuro de la barra de arriba   */
-  --texto:#ffffff;      /* color de las letras de la barra     */
+  --fondo:#0a1220;      /* azul noche de fondo                 */
+  --tarjeta:#111c2e;    /* fondo de los cuadros                */
+  --texto:#e8eef7;      /* color de las letras                 */
+  --suave:#93a3b8;      /* letras secundarias                  */
+  --borde:rgba(148,163,184,.2);
+  --vidrio:rgba(10,18,32,.8);   /* lo que flota sobre el mapa  */
   --acento:#22c55e;     /* verde del punto "activo"            */
+  --acento-suave:rgba(34,197,94,.15);
   --alerta:#f59e0b;     /* naranja de los avisos               */
+  --error:#f87171;
+  --alto-controles:76px;
 }
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
-body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto)}
+body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto);-webkit-font-smoothing:antialiased}
+svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #vistaMapa{position:fixed;inset:0;overflow:hidden}
-header{position:absolute;top:0;left:0;right:0;z-index:1000;padding:14px 16px;display:flex;align-items:center;gap:12px;background:rgba(15,27,45,.68)}
-.punto{width:14px;height:14px;border-radius:50%;background:var(--acento);flex:none;box-shadow:0 0 0 0 rgba(34,197,94,.7);animation:latido 1.6s infinite}
+.vidrio{background:var(--vidrio);border:1px solid var(--borde);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+
+/* Arriba: cartel de "monitoreo activo" y la cuenta regresiva */
+header{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;z-index:1000;display:flex;gap:8px;align-items:stretch}
+.estado-cab{flex:1;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:16px}
+.punto{width:12px;height:12px;border-radius:50%;background:var(--acento);flex:none;box-shadow:0 0 0 0 rgba(34,197,94,.7);animation:latido 1.6s infinite}
 @keyframes latido{70%{box-shadow:0 0 0 12px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
 @media (prefers-reduced-motion:reduce){.punto{animation:none}}
-h1{font-size:16px;line-height:1.2;margin:0}
-header p{margin:2px 0 0;font-size:12px;opacity:.8}
-#mapa{position:absolute;inset:0;background:#dfe6ee}
-.aviso{max-width:480px;margin:0 auto;padding:48px 24px;text-align:center}
-.aviso h2{font-size:24px;line-height:1.2;margin:16px 0 8px}
-.aviso p{opacity:.85}
-.icono{width:64px;height:64px;border-radius:50%;margin:0 auto;display:grid;place-items:center;font-size:32px;font-weight:700;background:var(--alerta);color:var(--fondo)}
-button{font:inherit;font-weight:600;min-height:44px;padding:10px 20px;border:0;border-radius:10px;background:var(--acento);color:#06240f;cursor:pointer}
-button:focus-visible{outline:3px solid #fff;outline-offset:2px}
-[hidden]{display:none!important}
+h1{font-size:14.5px;line-height:1.25;margin:0;font-weight:700;color:var(--texto)}
+header p{margin:3px 0 0;font-size:12px;line-height:1.3;color:var(--acento);font-weight:600}
+#cuenta{flex:none;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;padding:8px 12px;border-radius:16px;font-size:9.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--suave);white-space:nowrap}
+#cuenta b{display:block;font:700 22px/1.1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:0;color:var(--texto);font-variant-numeric:tabular-nums;margin-top:2px}
 
-/* Botones de la central (siempre deshabilitados para el pasajero) */
-/* Botones y avisos flotando sobre el mapa */
-.controles{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:900;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.control{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:64px;min-height:64px;margin:0;padding:6px 2px;border:1px solid rgba(255,255,255,.2);border-radius:6px;background:rgba(15,27,45,.8);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:var(--texto);font-size:11px;font-weight:700;letter-spacing:.3px;opacity:.85;cursor:not-allowed;position:relative}
-.control span.ico{font-size:22px;line-height:1}
-.control .candado{position:absolute;top:3px;right:5px;font-size:11px}
+#mapa{position:absolute;inset:0;background:#0d1727}
+#mapa .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.8)}
+.leaflet-control-attribution{font-size:10px;background:rgba(10,18,32,.7)!important;color:var(--suave)!important;border-top-left-radius:8px}
+.leaflet-control-attribution a{color:var(--suave)!important}
+
+/* Botones de la central (siempre deshabilitados para el pasajero), en un panel abajo */
+.controles{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:900;height:var(--alto-controles);display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px;border-radius:18px}
+.control{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;height:100%;margin:0;padding:4px 2px;border:0;border-radius:12px;background:rgba(127,140,160,.1);color:var(--texto);font:inherit;font-size:10.5px;font-weight:700;letter-spacing:.3px;cursor:not-allowed;position:relative;white-space:nowrap}
+.control .ico{display:grid;place-items:center}
+.control .ico svg{width:24px;height:24px}
+.control.c-alerta .ico{color:var(--alerta)}
+.control.c-escuchar .ico{color:#60a5fa}
+.control.c-motor .ico,.control.c-sos .ico{color:var(--error)}
+.control .candado{position:absolute;top:5px;right:6px;color:var(--suave);display:flex}
+.control .candado svg{width:11px;height:11px;stroke-width:2.4}
+
+/* Aviso chico de verificación, arriba de los botones */
+#estado{position:absolute;left:10px;bottom:calc(10px + env(safe-area-inset-bottom) + var(--alto-controles) + 10px);z-index:900;max-width:min(86%,360px);display:flex;align-items:center;gap:8px;font-size:12.5px;line-height:1.35;padding:8px 12px;border-radius:14px}
+#estado::before{content:"";width:9px;height:9px;border-radius:50%;flex:none;background:var(--suave)}
+#estado:has(#verif.ok)::before{background:var(--acento);box-shadow:0 0 0 3px var(--acento-suave)}
+#estado:has(#verif.aviso-v)::before{background:var(--alerta)}
 #verif{font-weight:600}
 #verif.ok{color:var(--acento)}
 #verif.aviso-v{color:var(--alerta)}
-#estado{position:absolute;left:8px;bottom:calc(8px + env(safe-area-inset-bottom) + 64px + 8px);z-index:900;max-width:min(86%,340px);font-size:12px;line-height:1.35;padding:6px 10px;border-radius:8px;background:rgba(15,27,45,.8);border:1px solid rgba(255,255,255,.2)}
 /* El cartel de OpenStreetMap queda arriba de los botones y del aviso, sin taparlos */
-.leaflet-bottom{bottom:calc(8px + env(safe-area-inset-bottom) + 64px + 8px + 40px)}
-#cuenta{flex:none;margin-left:auto;text-align:right;font-size:12px;line-height:1.2;white-space:nowrap}
-#cuenta b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.leaflet-bottom{bottom:calc(10px + env(safe-area-inset-bottom) + var(--alto-controles) + 10px + 44px)}
 
+/* Marcador del vehículo en el mapa */
+.marcador-auto{position:relative}
+.marcador-auto .disco{position:absolute;inset:4px;border-radius:50%;background:var(--acento);border:3px solid #fff;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.marcador-auto svg{width:20px;height:20px;fill:none;stroke:#04210d;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.marcador-auto .onda{position:absolute;inset:0;border-radius:50%;background:rgba(34,197,94,.35);animation:onda 2s ease-out infinite}
+@keyframes onda{0%{transform:scale(.6);opacity:1}100%{transform:scale(2.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){.marcador-auto .onda{animation:none;opacity:.4}}
 
-/* Hoja del QR para imprimir */
-#vistaQR{background:#fff;color:#111;min-height:100%;padding:32px 16px;text-align:center}
-#vistaQR h2{font-size:28px;line-height:1.15;margin:0 0 6px}
-#vistaQR p{margin:0 0 20px;font-size:17px}
-#codigo{width:min(80vw,360px);margin:0 auto 16px}
+/* Pantallas de aviso (viaje terminado, permiso, no disponible) */
+.aviso{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;max-width:460px;margin:0 auto;padding:48px 24px;text-align:center}
+body:has(.aviso:not([hidden])){background:radial-gradient(120% 60% at 50% 0%,var(--acento-suave),transparent 60%),var(--fondo)}
+.aviso h2{font-size:24px;line-height:1.2;margin:20px 0 8px;letter-spacing:-.2px}
+.aviso p{color:var(--suave);margin:0}
+.icono{width:76px;height:76px;border-radius:22px;margin:0 auto;display:grid;place-items:center;background:rgba(245,158,11,.14);color:var(--alerta);border:1px solid rgba(245,158,11,.3)}
+.icono svg{width:36px;height:36px}
+.icono.verde{background:var(--acento-suave);color:var(--acento);border-color:rgba(34,197,94,.3)}
+.marca-pie{margin-top:36px;display:flex;align-items:center;gap:8px;color:var(--suave);font-size:11px;font-weight:800;letter-spacing:2.5px}
+.marca-pie svg{width:16px;height:16px;color:var(--acento)}
+button{font:inherit;font-weight:700;min-height:48px;padding:10px 22px;margin-top:22px;border:0;border-radius:12px;background:var(--acento);color:#04210d;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+
+/* Hoja del QR para imprimir (se abre con #qr) */
+#vistaQR{background:#eef2f7;color:#0a1220;min-height:100%;padding:24px 12px 32px;text-align:center}
+#vistaQR small{display:block;color:#5b6b80;margin:14px auto 0;max-width:170mm;word-break:break-all}
+#vistaQR button{margin-top:14px}
+@media print{
+  @page{size:A4 portrait;margin:12mm}
+  html,body{background:#fff!important}
+  #vistaQR{padding:0;background:#fff}
+  #vistaQR button,#vistaQR small{display:none}
+}
+.cartel{width:min(100%,170mm);margin:0 auto;border:3px solid #0a1220;border-radius:8mm;overflow:hidden;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cartel-cab{background:#0a1220;color:#fff;padding:9mm 8mm 8mm;display:flex;flex-direction:column;align-items:center;gap:4mm}
+.cartel-cab svg{width:16mm;height:16mm;color:#22c55e}
+.cartel-cab .rotulo{display:inline-flex;align-items:center;gap:2.5mm;font-size:11pt;font-weight:800;letter-spacing:3pt;color:#22c55e}
+.cartel-cab .rotulo::before{content:"";width:3mm;height:3mm;border-radius:50%;background:#22c55e}
+.cartel-cab h2{font-size:clamp(20pt,7vw,30pt);line-height:1.05;margin:0;font-weight:900;letter-spacing:-.5pt;text-transform:uppercase}
+.cartel-cuerpo{padding:9mm 8mm 8mm}
+.cartel-cuerpo p{font-size:clamp(12pt,4vw,16pt);font-weight:600;margin:0 0 7mm}
+#codigo{width:min(100%,105mm);margin:0 auto;padding:4mm;border:1.5mm solid #0a1220;border-radius:5mm}
 #codigo svg{width:100%;height:auto;display:block}
-#vistaQR small{display:block;color:#555;margin-bottom:20px;word-break:break-all}
-@media print{#vistaQR button,#vistaQR small{display:none}#vistaQR{padding:0}}
+.cartel-pie{display:flex;justify-content:center;flex-wrap:wrap;gap:3mm 6mm;padding:6mm 8mm 8mm;font-size:10pt;font-weight:700;letter-spacing:1pt;text-transform:uppercase;color:#334155;border-top:1px solid #cbd5e1}
+.cartel-pie span{display:inline-flex;align-items:center;gap:2mm}
+.cartel-pie span::before{content:"";width:2.2mm;height:2.2mm;border-radius:50%;background:#22c55e}
 </style>
 </head>
 <body>
@@ -66,50 +121,60 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <!-- 1) Lo que ve el pasajero durante el viaje -->
 <div id="vistaMapa" hidden>
   <header>
-    <span class="punto" aria-hidden="true"></span>
-    <div>
-      <h1>Vehículo con monitoreo satelital activo</h1>
-      <p>Posición de la unidad transmitida en tiempo real</p>
+    <div class="estado-cab vidrio">
+      <span class="punto" aria-hidden="true"></span>
+      <div>
+        <h1>Vehículo con monitoreo satelital activo</h1>
+        <p>Posición de la unidad transmitida en tiempo real</p>
+      </div>
     </div>
-    <div id="cuenta" aria-live="off">Tiempo restante<b id="cuentaTiempo">--:--</b></div>
+    <div id="cuenta" class="vidrio" aria-live="off">Tiempo restante<b id="cuentaTiempo">--:--</b></div>
   </header>
   <div id="mapa" role="img" aria-label="Mapa con la posición del vehículo"></div>
-  <div class="controles" aria-label="Controles de la central de monitoreo">
-    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">⚠️</span>ALERTA</button>
-    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">🎧</span>ESCUCHAR</button>
-    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">⛔</span>PARAR MOTOR</button>
-    <button class="control" type="button" disabled><span class="candado" aria-hidden="true">🔒</span><span class="ico" aria-hidden="true">🆘</span>SOS</button>
+  <div class="controles vidrio" aria-label="Controles de la central de monitoreo">
+    <button class="control c-alerta" type="button" disabled><span class="candado" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span class="ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/></svg></span>ALERTA</button>
+    <button class="control c-escuchar" type="button" disabled><span class="candado" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span class="ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="7" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.5"/></svg></span>ESCUCHAR</button>
+    <button class="control c-motor" type="button" disabled><span class="candado" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span class="ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span>PARAR MOTOR</button>
+    <button class="control c-sos" type="button" disabled><span class="candado" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span class="ico" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="m5.6 5.6 3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9"/></svg></span>SOS</button>
   </div>
-  <div id="estado"><span id="verif" role="status">Validando ubicación…</span><span id="coords" hidden></span><span id="hora" hidden></span></div>
+  <div id="estado" class="vidrio"><span id="verif" role="status">Validando ubicación…</span><span id="coords" hidden></span><span id="hora" hidden></span></div>
 </div>
 
 <!-- 2) Lo que ve si vuelve a abrir el QR después del viaje -->
 <div id="vistaFin" class="aviso" hidden>
-  <div class="icono" aria-hidden="true">!</div>
+  <div class="icono verde" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
   <h2>Tu viaje ya terminó</h2>
   <p>No podés ver la ubicación del vehículo.</p>
+  <div class="marca-pie"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6l-8-3z"/><circle cx="12" cy="11" r="3"/><path d="M12 5.5v2.5M12 14v2.5M6.5 11H9M15 11h2.5"/></svg> TRACKING SYSTEM</div>
 </div>
 
 <!-- 3) Lo que ve si no da permiso de ubicación -->
 <div id="vistaPermiso" class="aviso" hidden>
-  <div class="icono" aria-hidden="true">?</div>
+  <div class="icono" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></div>
   <h2>Necesitamos tu permiso para mostrar el mapa</h2>
   <p id="textoPermiso">Para ver el seguimiento del vehículo, tocá "Permitir" cuando el teléfono te pregunte por la ubicación.</p>
   <button id="reintentar" type="button">Intentar de nuevo</button>
+  <div class="marca-pie"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6l-8-3z"/><circle cx="12" cy="11" r="3"/><path d="M12 5.5v2.5M12 14v2.5M6.5 11H9M15 11h2.5"/></svg> TRACKING SYSTEM</div>
 </div>
 
 <!-- 3b) Si el chofer de este QR no está autorizado o fue dado de baja -->
 <div id="vistaInactivo" class="aviso" hidden>
-  <div class="icono" aria-hidden="true">!</div>
+  <div class="icono" aria-hidden="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg></div>
   <h2>Monitoreo no disponible</h2>
   <p>Este código no está activo en este momento.</p>
+  <div class="marca-pie"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6l-8-3z"/><circle cx="12" cy="11" r="3"/><path d="M12 5.5v2.5M12 14v2.5M6.5 11H9M15 11h2.5"/></svg> TRACKING SYSTEM</div>
 </div>
 
 <!-- 4) La hoja con el QR para imprimir (se abre agregando #qr a la dirección) -->
 <div id="vistaQR" hidden>
-  <h2>Vehículo con monitoreo satelital</h2>
-  <p>Escaneá el código y seguí el recorrido en tiempo real</p>
-  <div id="codigo"></div>
+  <div class="cartel">
+    <div class="cartel-cab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6l-8-3z"/><circle cx="12" cy="11" r="3"/><path d="M12 5.5v2.5M12 14v2.5M6.5 11H9M15 11h2.5"/></svg><span class="rotulo">MONITOREO ACTIVO</span><h2>Vehículo con monitoreo satelital</h2></div>
+    <div class="cartel-cuerpo">
+      <p>Escaneá el código y seguí el recorrido en tiempo real</p>
+      <div id="codigo"></div>
+    </div>
+    <div class="cartel-pie"><span>Posición en tiempo real</span><span>Escaneá con la cámara</span></div>
+  </div>
   <small id="direccion"></small>
   <button id="imprimir" type="button">Imprimir</button>
 </div>
@@ -156,8 +221,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   function mostrarVerif(estado) {
     const v = $("verif");
     const textos = {
-      cerca: ["✔ Verificado: estás en el vehículo", "ok"],
-      lejos: ["⚠ No se pudo verificar que estés en el vehículo", "aviso-v"],
+      cerca: ["Verificado: estás en el vehículo", "ok"],
+      lejos: ["No se pudo verificar que estés en el vehículo", "aviso-v"],
       sin_senal: ["Verificación no disponible por ahora", ""]
     };
     const t = textos[estado] || textos.sin_senal;
@@ -254,7 +319,12 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
         attribution: "&copy; OpenStreetMap"
       }).addTo(mapa);
       circulo = L.circle([lat, lng], { radius: precision, color: "#22c55e", weight: 1, fillOpacity: 0.12 }).addTo(mapa);
-      punto = L.circleMarker([lat, lng], { radius: 10, color: "#ffffff", weight: 3, fillColor: "#22c55e", fillOpacity: 1 }).addTo(mapa);
+      // El vehículo: un círculo verde con un autito adentro y una onda que late
+      const icono = L.divIcon({
+        className: "marcador-auto", iconSize: [44, 44], iconAnchor: [22, 22],
+        html: '<span class="onda"></span><span class="disco"><svg viewBox="0 0 24 24"><path d="M5 16V11l2-5h10l2 5v5M5 16h14M5 16v2M19 16v2M3 11h18"/><circle cx="8" cy="13.5" r=".6"/><circle cx="16" cy="13.5" r=".6"/></svg></span>'
+      });
+      punto = L.marker([lat, lng], { icon: icono, keyboard: false, interactive: false }).addTo(mapa);
     } else {
       punto.setLatLng([lat, lng]);
       circulo.setLatLng([lat, lng]).setRadius(precision);
