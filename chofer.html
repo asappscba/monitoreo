@@ -525,7 +525,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         <small id="direccion"></small>
         <div class="fila">
           <button id="btnImprimir" type="button">Imprimir QR</button>
-          <a id="btnProbar" class="boton secundario" target="_blank" rel="noopener">Probar como pasajero</a>
+          <a id="btnProbar" class="boton secundario">Probar como pasajero</a>
         </div>
         <p class="ayuda">"Probar como pasajero" abre la página que ve el pasajero y siempre arranca de cero (con todos los minutos), así podés probarla las veces que quieras.</p>
       </div>
@@ -935,13 +935,22 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   function prepararQR() {
     const dir = direccionPasajero();
     $("direccion").textContent = dir;
-    $("btnProbar").href = dir + "#reiniciar";   // la prueba siempre arranca de cero
+    // La prueba siempre arranca de cero (#reiniciar) y la página del pasajero muestra "Volver al panel" (prueba=1)
+    $("btnProbar").href = dir + (dir.includes("?") ? "&" : "?") + "prueba=1#reiniciar";
     dibujarQR($("codigo"), dir);
     dibujarQR($("hojaCodigo"), dir);
     $("minutos").value = perfil.minutos;
     mensaje("msgMinutos", "", true);
   }
-  $("btnImprimir").addEventListener("click", () => window.print());
+  // En la app de Android la impresión del navegador no existe: se usa la de Android (hace falta la app 1.2.0 o más nueva)
+  $("btnImprimir").addEventListener("click", async () => {
+    const u = ubic();
+    if (u) {
+      try { await u.imprimir(); return; }
+      catch (e) { mensaje("msgMinutos", "Para imprimir desde la app hace falta instalar la versión nueva (descargar.html).", false); return; }
+    }
+    window.print();
+  });
 
   $("formMinutos").addEventListener("submit", async (e) => {
     e.preventDefault();

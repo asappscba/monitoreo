@@ -9,7 +9,11 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
 import android.provider.Settings;
+import android.webkit.WebView;
 
 import androidx.core.content.ContextCompat;
 import androidx.core.content.pm.PackageInfoCompat;
@@ -146,6 +150,24 @@ public class UbicacionPlugin extends Plugin {
             } catch (Exception e2) { /* sin pantalla para abrir */ }
         }
         call.resolve(estado());
+    }
+
+    /** Imprime la página que está abierta (con su estilo de impresión: la hoja del QR) con el servicio de Android. */
+    @PluginMethod
+    public void imprimir(final PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                PrintManager pm = (PrintManager) getActivity().getSystemService(Context.PRINT_SERVICE);
+                WebView wv = getBridge().getWebView();
+                String nombre = "QR TRACKING SYSTEM";
+                PrintDocumentAdapter adaptador = wv.createPrintDocumentAdapter(nombre);
+                pm.print(nombre, adaptador, new PrintAttributes.Builder()
+                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("no se pudo abrir la impresión: " + e.getMessage());
+            }
+        });
     }
 
     @PluginMethod
