@@ -145,10 +145,12 @@ a{color:var(--acento)}
     </div>
   </section>
 
+  <p id="versionWeb" style="text-align:center;font-size:11px;opacity:.6;margin:18px 0 8px"></p>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script>document.getElementById("versionWeb").textContent = "Versión " + (CONFIG.VERSION || "?");</script>
 <script>
 {
   const $ = (id) => document.getElementById(id);

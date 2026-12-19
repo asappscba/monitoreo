@@ -37,6 +37,7 @@ a{color:var(--acento)}
 
   <a class="boton" id="descarga" href="https://github.com/asappscba/monitoreo/releases/download/app-latest/tracking-system.apk">⬇ Descargar app</a>
   <p class="chico">Archivo .apk · solo Android</p>
+  <p class="chico" id="versionApp">Buscando la última versión…</p>
 
   <div class="tarjeta">
     <h2>Cómo instalarla</h2>
@@ -57,5 +58,19 @@ a{color:var(--acento)}
 
   <p class="chico" style="margin-top:22px">¿Tenés iPhone? Por ahora usá <a href="chofer.html">el panel desde el navegador</a>.</p>
 </main>
+<script src="config.js"></script>
+<script>
+  // Dice qué versión de la app se va a descargar (la que está publicada en GitHub)
+  (async () => {
+    const p = document.getElementById("versionApp");
+    const web = "Web " + ((window.CONFIG && CONFIG.VERSION) || "?");
+    try {
+      const r = await fetch("https://api.github.com/repos/asappscba/monitoreo/releases/tags/app-latest");
+      const j = await r.json();
+      const m = (j.name || "").match(/(\d+\.\d+\.\d+) \(build (\d+)\)/);
+      p.textContent = m ? "Versión disponible: app " + m[1] + " (build " + m[2] + ") · " + web : "Última versión publicada · " + web;
+    } catch (e) { p.textContent = web; }
+  })();
+</script>
 </body>
 </html>

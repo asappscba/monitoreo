@@ -331,7 +331,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       mapa = L.map("mapa", { zoomControl: false }).setView([lat, lng], 17);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: "&copy; OpenStreetMap"
+        attribution: "&copy; OpenStreetMap · v" + (CONFIG.VERSION || "?")
       }).addTo(mapa);
       circulo = L.circle([lat, lng], { radius: precision, color: "#22c55e", weight: 1, fillOpacity: 0.12 }).addTo(mapa);
       // El vehículo: un círculo verde con un autito adentro y una onda que late
