@@ -228,6 +228,9 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 #estadoApp.mal{color:var(--error)}
 #estadoApp.mal::before{background:var(--error)}
 #tarjetaApp .fila{margin-top:12px}
+#avisoApp{position:fixed;top:calc(var(--alto-barra) + env(safe-area-inset-top) + 10px);left:12px;right:12px;z-index:1100;background:var(--tarjeta);border:1px solid var(--acento);border-radius:16px;padding:14px;box-shadow:var(--sombra)}
+#avisoApp strong{display:block;margin-bottom:2px}
+#avisoApp p{margin:0 0 10px;font-size:13px;color:var(--suave)}
 .cajon-version{padding:0 24px 16px;font-size:11px;color:var(--suave);letter-spacing:.3px}
 #estadoTraccar.ok::before{background:var(--acento)}
 #estadoTraccar.mal{color:var(--error)}
@@ -385,6 +388,11 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   </header>
 
   <!-- Menú lateral -->
+  <div id="avisoApp" hidden role="alert">
+    <strong>Hay una versión nueva de la app</strong>
+    <p id="avisoAppTexto"></p>
+    <div class="fila"><button id="btnActualizarApp" type="button">Actualizar ahora</button><button id="btnMasTarde" type="button" class="secundario">Más tarde</button></div>
+  </div>
   <div id="velo" hidden></div>
   <nav id="cajon" aria-label="Menú">
     <div class="cajon-cab">
@@ -1067,6 +1075,46 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     } catch (e) { /* sin app o sin plugin: nada que hacer */ }
     refrescarApp();
   }
+  // ---------- Versión nueva de la app ----------
+  // Compara la versión instalada con la última publicada en GitHub. Android no deja instalar en silencio:
+  // la app baja el archivo sola y abre la instalación; ahí se toca "Actualizar".
+  const URL_ULTIMA_APP = "https://api.github.com/repos/asappscba/monitoreo/releases/tags/app-latest";
+  let versionNueva = null, buscadoEn = 0;
+
+  async function buscarActualizacion() {
+    const u = ubic();
+    if (!u || Date.now() - buscadoEn < 10 * 60000) return;
+    buscadoEn = Date.now();
+    try {
+      const mia = await u.info();
+      const r = await fetch(URL_ULTIMA_APP, { headers: { Accept: "application/vnd.github+json" } });
+      if (!r.ok) return;
+      const j = await r.json();
+      const m = (j.name || "").match(/(\d+\.\d+\.\d+) \(build (\d+)\)/);
+      const apk = (j.assets || []).find((a) => a.name === "tracking-system.apk");
+      if (!m || !apk || !(Number(m[2]) > Number(mia.build))) return;
+      versionNueva = { version: m[1], build: m[2], url: apk.browser_download_url };
+      $("avisoAppTexto").textContent = "Tenés la " + mia.version + " (build " + mia.build + ") y ya está la " + m[1] + " (build " + m[2] + ").";
+      $("avisoApp").hidden = false;
+    } catch (e) { /* sin internet: se vuelve a probar la próxima vez */ }
+  }
+  $("btnMasTarde").addEventListener("click", () => { $("avisoApp").hidden = true; });
+  $("btnActualizarApp").addEventListener("click", async () => {
+    if (!versionNueva) return;
+    const u = ubic();
+    const t = $("avisoAppTexto");
+    try {
+      const r = await u.actualizar({ url: versionNueva.url });
+      if (r && r.permiso === false) { t.textContent = "Primero permití que esta app instale actualizaciones (se abrió esa pantalla) y volvé a tocar Actualizar ahora."; return; }
+      t.textContent = "Bajando la versión nueva… Cuando termine, Android te pide confirmar: tocá Actualizar. Si no se abre solo, tocá el aviso de descarga.";
+      $("btnActualizarApp").disabled = true;
+    } catch (e) {
+      // La app instalada todavía no sabe bajarla sola: se abre la descarga en el navegador
+      location.href = versionNueva.url;
+    }
+  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && usuario) buscarActualizacion(); });
+
   $("btnAppActivar").addEventListener("click", activarApp);
   $("btnAppDetener").addEventListener("click", async () => {
     const u = ubic(); if (!u) return;
@@ -1344,6 +1392,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     arrancarRelojes();
     cargarTraccar();
     reanudarApp();
+    buscarActualizacion();
     enrutar();
   }
 
