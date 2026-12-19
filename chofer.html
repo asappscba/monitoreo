@@ -1008,7 +1008,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       texto = "Activa · esperando la primera ubicación…";
       clase = "ok";
     } else {
-      texto = "Activa · último envío " + new Date(i.ultimoEnvio).toLocaleTimeString("es-AR");
+      texto = "Activa · último envío " + new Date(i.ultimoEnvio).toLocaleTimeString("es-AR", { hour12: false });
       clase = "ok";
     }
     e.textContent = texto;
