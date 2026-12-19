@@ -462,6 +462,12 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   <!-- Conectar Traccar -->
   <section id="pantalla_traccar" class="pantalla" hidden>
     <div class="contenido">
+      <div class="tarjeta">
+        <span class="eyebrow">Lo que llegó a la base</span>
+        <p id="estadoTraccar" role="status" style="margin-top:8px">Cargando…</p>
+        <p class="ayuda">Esto es lo que recibe el sistema, venga de la app o de Traccar. Es lo que se usa para chequear que el pasajero esté cerca del auto.</p>
+      </div>
+
       <!-- Solo se ve dentro de la app de Android -->
       <div class="tarjeta" id="tarjetaApp" hidden>
         <span class="eyebrow">Ubicación desde esta app</span>
@@ -483,7 +489,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       </div>
 
       <div class="tarjeta">
-        <span class="eyebrow">Ubicación del auto</span>
+        <span class="eyebrow">Respaldo: Traccar Client</span>
         <p class="ayuda" style="margin-top:0">Traccar Client es una app gratis que manda la ubicación de tu auto aunque uses Uber. <strong>El pasajero nunca ve tu ubicación:</strong> solo se usa para chequear que esté cerca del auto.</p>
 
         <div id="datosTraccar" hidden>
@@ -505,7 +511,6 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
           </ol>
           <p class="nota"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><span><strong>No compartas el código</strong> ni lo muestres en capturas: es distinto del QR, que es público. Si se te filtra, tocá <strong>Cambiar código</strong> y cargá el nuevo en Traccar.</span></p>
         </div>
-        <p id="estadoTraccar" role="status">Cargando…</p>
         <p id="msgTraccar" class="msg" role="status"></p>
       </div>
     </div>
@@ -780,12 +785,12 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     const t = ultimoEstado.actualizada ? new Date(ultimoEstado.actualizada) : null;
     let texto, bien = false;
     if (!t) {
-      texto = "Sin ubicación del auto · conectá Traccar";
+      texto = "Sin ubicación del auto · activá la ubicación";
     } else {
       const edad = Date.now() - t.getTime(), hora = t.toLocaleTimeString("es-AR", { hourCycle: "h23" });
       if (edad < 90000) { texto = "Llegando bien · última ubicación " + hora; bien = true; }
       else if (edad < 20 * 60000) { texto = "Última ubicación " + hora + " (" + hace(edad) + ")"; bien = true; }   // auto quieto: Traccar manda poco
-      else texto = "Última ubicación " + hora + " (" + hace(edad) + ") · revisá Traccar";
+      else texto = "Última ubicación " + hora + " (" + hace(edad) + ") · revisá la ubicación del auto";
     }
     $("chipUbiTexto").textContent = texto;
     $("chipUbi").className = "linea " + (bien ? "ok" : "mal");
