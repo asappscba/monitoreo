@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a1220">
+<meta name="theme-color" content="#0a1220" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef2f7" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="light dark">
 <title>Monitoreo satelital</title>
 <meta name="description" content="Vehículo con monitoreo satelital activo.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -44,7 +46,7 @@ header p{margin:3px 0 0;font-size:12px;line-height:1.3;color:var(--acento);font-
 
 #mapa{position:absolute;inset:0;background:#0d1727}
 #mapa .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.8)}
-.leaflet-control-attribution{font-size:10px;background:rgba(10,18,32,.7)!important;color:var(--suave)!important;border-top-left-radius:8px}
+.leaflet-control-attribution{font-size:10px;background:var(--vidrio)!important;color:var(--suave)!important;border-top-left-radius:8px}
 .leaflet-control-attribution a{color:var(--suave)!important}
 
 /* Botones de la central (siempre deshabilitados para el pasajero), en un panel abajo */
@@ -114,6 +116,19 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .cartel-pie{display:flex;justify-content:center;flex-wrap:wrap;gap:3mm 6mm;padding:6mm 8mm 8mm;font-size:10pt;font-weight:700;letter-spacing:1pt;text-transform:uppercase;color:#334155;border-top:1px solid #cbd5e1}
 .cartel-pie span{display:inline-flex;align-items:center;gap:2mm}
 .cartel-pie span::before{content:"";width:2.2mm;height:2.2mm;border-radius:50%;background:#22c55e}
+/* Si el celular del pasajero está en modo claro, la página se ve clara */
+@media (prefers-color-scheme: light){
+  :root{
+    --fondo:#eef2f7; --tarjeta:#ffffff; --texto:#0f1b2d; --suave:#5b6b80;
+    --borde:rgba(15,27,45,.12); --vidrio:rgba(255,255,255,.9);
+    --acento:#16a34a; --acento-suave:rgba(22,163,74,.12); --alerta:#d97706; --error:#dc2626;
+  }
+  #mapa{background:#dfe6ee}
+  #mapa .leaflet-tile-pane{filter:none}
+  .vidrio{box-shadow:0 8px 24px rgba(15,27,45,.14)}
+  .control.c-escuchar .ico{color:#2563eb}
+  button{color:#fff}
+}
 </style>
 </head>
 <body>
