@@ -64,7 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete app-latest --yes --cleanup-tag || true
-          VER=$(grep -oP 'versionName "\K[^"]+' app-android/android/app/build.gradle)
+          VER=$(grep -oP 'versionName "\K[^"]+' android/app/build.gradle)
           gh release create app-latest tracking-system.apk \
             --title "TRACKING SYSTEM para Android $VER (build ${{ github.run_number }})" \
             --notes "Instalador de la app de Android. Versión $VER, build ${{ github.run_number }}. Armado el $(date -u +'%d/%m/%Y %H:%M') UTC."
