@@ -594,7 +594,16 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     try { localStorage.setItem("tema", t); } catch (e) {}
     const m = document.querySelector("meta[name=theme-color]");
     if (m) m.content = t === "claro" ? "#eef2f7" : "#0a1220";
+    iconosDelSistema(t);
   }
+  // En la app de Android: la hora y los íconos de arriba se ven claros u oscuros según el tema (no hace nada en el navegador)
+  function iconosDelSistema(t) {
+    try {
+      const sb = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SystemBars;
+      if (sb) sb.setStyle({ style: t === "claro" ? "LIGHT" : "DARK" });
+    } catch (e) { /* sin app: nada que hacer */ }
+  }
+  iconosDelSistema(document.documentElement.dataset.tema || "oscuro");
   for (const b of document.querySelectorAll(".btn-tema")) {
     b.addEventListener("click", () => aplicarTema(document.documentElement.dataset.tema === "claro" ? "oscuro" : "claro"));
   }

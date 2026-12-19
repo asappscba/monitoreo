@@ -1,0 +1,11 @@
+{
+  "name": "tracking-system-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App de Android (Capacitor) que carga el panel del chofer de Monitoreo QR",
+  "dependencies": {
+    "@capacitor/android": "^8.7.0",
+    "@capacitor/cli": "^8.7.0",
+    "@capacitor/core": "^8.7.0"
+  }
+}

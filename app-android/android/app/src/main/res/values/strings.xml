@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TRACKING SYSTEM</string>
+    <string name="title_activity_main">TRACKING SYSTEM</string>
+    <string name="package_name">com.asappscba.trackingsystem</string>
+    <string name="custom_url_scheme">com.asappscba.trackingsystem</string>
+</resources>
