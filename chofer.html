@@ -98,6 +98,12 @@ button:disabled{opacity:.6;cursor:wait}
 .barra{position:fixed;top:0;left:0;right:0;z-index:1000;height:calc(var(--alto-barra) + env(safe-area-inset-top));padding:env(safe-area-inset-top) 6px 0;display:grid;grid-template-columns:52px 1fr 52px;align-items:center;justify-items:center;background:var(--vidrio-barra);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--borde)}
 .barra .titulo{display:flex;align-items:center;gap:8px;font-weight:800;letter-spacing:2.5px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
 .barra .titulo::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--acento);box-shadow:0 0 0 4px var(--acento-suave);flex:none}
+/* Sobre el mapa la barra no tiene fondo: el menú, el título y el tema flotan como "pastillas" redondeadas */
+body:not(.en-pantalla){--alto-barra:72px}
+body:not(.en-pantalla) .barra{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:0;padding:calc(env(safe-area-inset-top) + 10px) 12px 0;grid-template-columns:52px 1fr 52px;gap:10px;align-items:start;pointer-events:none}
+body:not(.en-pantalla) .barra > *{pointer-events:auto}
+body:not(.en-pantalla) .barra .icono-btn{width:52px;height:52px;min-height:52px;border-radius:18px;background:var(--vidrio);border:1px solid var(--borde);box-shadow:var(--sombra)}
+body:not(.en-pantalla) .barra .titulo{height:52px;padding:0 18px;border-radius:18px;background:var(--vidrio);border:1px solid var(--borde);box-shadow:var(--sombra);letter-spacing:2px;justify-self:center;max-width:100%}
 body.en-pantalla .barra{background:var(--fondo);backdrop-filter:none;-webkit-backdrop-filter:none}
 body.en-pantalla .barra .titulo{letter-spacing:.3px;text-transform:none;font-size:17px;font-weight:700}
 body.en-pantalla .barra .titulo::before{display:none}
@@ -358,7 +364,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 
   <header class="barra">
     <button id="btnMenu" type="button" class="icono-btn" aria-label="Abrir el menú">
-      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M5 9h14M5 15h9"/></svg>
     </button>
     <button id="btnAtras" type="button" class="icono-btn" aria-label="Volver al mapa" hidden>
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
