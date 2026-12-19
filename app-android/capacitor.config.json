@@ -1,0 +1,23 @@
+{
+  "appId": "com.asappscba.trackingsystem",
+  "appName": "TRACKING SYSTEM",
+  "webDir": "www",
+  "server": {
+    "url": "https://asappscba.github.io/monitoreo/chofer.html",
+    "allowNavigation": [
+      "asappscba.github.io",
+      "*.supabase.co"
+    ],
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DEFAULT",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
