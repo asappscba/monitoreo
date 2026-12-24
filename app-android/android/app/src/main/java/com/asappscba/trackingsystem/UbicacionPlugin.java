@@ -3,6 +3,7 @@ package com.asappscba.trackingsystem;
 import android.Manifest;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.IntentFilter;
 import android.content.Intent;
@@ -32,6 +33,7 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.File;
+import java.io.FileOutputStream;
 
 /**
  * Puente entre el panel (chofer.html) y el servicio que manda la ubicación.
@@ -238,6 +240,35 @@ public class UbicacionPlugin extends Plugin {
             ctx.startActivity(i);
         } catch (Exception e) {
             // Si Android no deja abrirlo solo, queda la notificación de descarga para tocarla
+        }
+    }
+
+    /** Abre el menú de compartir de Android con la imagen del QR (WhatsApp, Drive, Galería, impresoras…). */
+    @PluginMethod
+    public void compartirImagen(final PluginCall call) {
+        String b64 = call.getString("base64");
+        if (b64 == null || b64.isEmpty()) {
+            call.reject("falta la imagen");
+            return;
+        }
+        try {
+            Context c = getContext();
+            byte[] datos = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            File dir = new File(c.getCacheDir(), "qr");
+            dir.mkdirs();
+            File f = new File(dir, "qr-tracking-system.png");
+            try (FileOutputStream o = new FileOutputStream(f)) { o.write(datos); }
+            Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", f);
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("image/png");
+            i.putExtra(Intent.EXTRA_STREAM, uri);
+            i.putExtra(Intent.EXTRA_SUBJECT, "QR TRACKING SYSTEM");
+            i.setClipData(ClipData.newRawUri("QR", uri));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getActivity().startActivity(Intent.createChooser(i, "Compartir el QR"));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("no se pudo compartir: " + e.getMessage());
         }
     }
 
