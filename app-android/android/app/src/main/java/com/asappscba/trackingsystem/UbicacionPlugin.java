@@ -2,6 +2,7 @@ package com.asappscba.trackingsystem;
 
 import android.Manifest;
 import android.app.DownloadManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.Context;
@@ -9,6 +10,7 @@ import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -33,7 +35,9 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.OutputStream;
 
 /**
  * Puente entre el panel (chofer.html) y el servicio que manda la ubicación.
@@ -181,7 +185,8 @@ public class UbicacionPlugin extends Plugin {
 
     /**
      * Baja la versión nueva de la app (solo desde el GitHub del proyecto) y abre la instalación de Android.
-     * Android siempre pide confirmar con un toque en "Actualizar": no se puede instalar en silencio.
+     * La instalación es automática en Android 12 o más cuando esta misma app instaló la versión anterior;
+     * la primera vez (o en celulares más viejos) Android pide confirmar con un toque en "Actualizar".
      */
     @PluginMethod
     public void actualizar(final PluginCall call) {
@@ -192,13 +197,16 @@ public class UbicacionPlugin extends Plugin {
             return;
         }
         JSObject r = new JSObject();
+        boolean automatico = Boolean.TRUE.equals(call.getBoolean("automatico", false));
         if (Build.VERSION.SDK_INT >= 26 && !c.getPackageManager().canRequestPackageInstalls()) {
-            // Primero hay que permitir que esta app instale actualizaciones
-            try {
-                Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName()));
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                c.startActivity(i);
-            } catch (Exception e) { /* sin pantalla para abrir */ }
+            // Primero hay que permitir que esta app instale actualizaciones (si es automático, solo avisa)
+            if (!automatico) {
+                try {
+                    Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName()));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    c.startActivity(i);
+                } catch (Exception e) { /* sin pantalla para abrir */ }
+            }
             r.put("permiso", false);
             call.resolve(r);
             return;
@@ -230,16 +238,37 @@ public class UbicacionPlugin extends Plugin {
         }
     }
 
+    /**
+     * Instala con el instalador de Android pidiendo que NO haga falta confirmar. Android lo respeta (12 o más)
+     * cuando esta app fue la que instaló la versión anterior; si no, pide confirmar (InstalacionReceiver).
+     */
     private static void instalarApk(Context ctx, File archivo) {
         try {
             if (!archivo.exists() || archivo.length() < 100_000) return;
-            Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", archivo);
-            Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(uri, "application/vnd.android.package-archive");
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(i);
+            PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            int id = pi.createSession(params);
+            try (PackageInstaller.Session sesion = pi.openSession(id)) {
+                try (FileInputStream in = new FileInputStream(archivo); OutputStream out = sesion.openWrite("tracking-system", 0, archivo.length())) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    sesion.fsync(out);
+                }
+                Intent resultado = new Intent(ctx, InstalacionReceiver.class);
+                int banderas = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                sesion.commit(PendingIntent.getBroadcast(ctx, id, resultado, banderas).getIntentSender());
+            }
         } catch (Exception e) {
-            // Si Android no deja abrirlo solo, queda la notificación de descarga para tocarla
+            // Último recurso: abrir el archivo con el instalador de siempre
+            try {
+                Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", archivo);
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(uri, "application/vnd.android.package-archive");
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+            } catch (Exception e2) { /* queda la notificación de descarga para tocarla */ }
         }
     }
 

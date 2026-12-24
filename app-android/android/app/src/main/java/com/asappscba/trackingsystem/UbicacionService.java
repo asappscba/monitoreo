@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Servicio en primer plano (con el aviso fijo en la barra): mientras está prendido manda la ubicación
- * del auto cada ~10 segundos a la misma dirección que usaba Traccar, con el mismo código secreto.
+ * del auto cada ~10 segundos a la función `ubicacion` de Supabase, con el código secreto del chofer.
  * El pasajero nunca ve esa ubicación: la base solo contesta cerca / lejos.
  */
 public class UbicacionService extends Service implements LocationListener {
