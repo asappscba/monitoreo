@@ -21,6 +21,7 @@ import android.os.SystemClock;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.util.Calendar;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -43,6 +44,7 @@ public class UbicacionService extends Service implements LocationListener {
     private LocationManager lm;
     private ExecutorService envios;
     private long ultimoEnvioReloj = 0;
+    private Location ultimoPuntoKm = null;       // último punto que se usó para sumar km
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -123,10 +125,40 @@ public class UbicacionService extends Service implements LocationListener {
         if (l == null) return;
         if (l.hasAccuracy() && l.getAccuracy() > 200f) return;                 // lectura muy mala: la ignoramos
         if (System.currentTimeMillis() - l.getTime() > 60_000) return;          // lectura vieja
+        sumarKm(l);
         long ahora = SystemClock.elapsedRealtime();
         if (ahora - ultimoEnvioReloj < CADA_MS - 1_000) return;                 // no mandar más seguido que cada ~10 s
         ultimoEnvioReloj = ahora;
         enviar(l);
+    }
+
+    /** "Día de Uber": arranca a las 4 de la mañana (igual que en uber.js). Formato AAAA-MM-DD. */
+    static String diaDeUber() {
+        Calendar c = Calendar.getInstance();
+        c.add(Calendar.HOUR_OF_DAY, -4);
+        return String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    /**
+     * Suma los km que hace el auto con el GPS, por día de Uber (se guardan en metros en las preferencias, clave
+     * "kmm_AAAA-MM-DD"). Se ignoran las lecturas de la red (poco precisas), las de más de 35 m de error, los
+     * movimientos más chicos que el temblor del GPS, los saltos imposibles y los cortes de señal largos.
+     */
+    private void sumarKm(Location l) {
+        if (!LocationManager.GPS_PROVIDER.equals(l.getProvider())) return;
+        if (!l.hasAccuracy() || l.getAccuracy() > 35f) return;
+        Location a = ultimoPuntoKm;
+        if (a == null) { ultimoPuntoKm = new Location(l); return; }
+        long dt = l.getTime() - a.getTime();
+        if (dt <= 0) return;
+        if (dt > 5 * 60_000) { ultimoPuntoKm = new Location(l); return; }          // hubo un corte: no se unen los dos puntos
+        float d = a.distanceTo(l);
+        if (d < Math.max(15f, Math.max(a.getAccuracy(), l.getAccuracy()))) return;  // es temblor del GPS, no movimiento
+        ultimoPuntoKm = new Location(l);
+        if (d / (dt / 1000f) > 55f) return;                                         // más de ~200 km/h: salto del GPS
+        SharedPreferences p = prefs(this);
+        String clave = "kmm_" + diaDeUber();
+        p.edit().putLong(clave, p.getLong(clave, 0L) + Math.round(d)).apply();
     }
 
     private void enviar(final Location l) {
