@@ -292,7 +292,10 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 .uber-fila span{color:var(--suave)}.uber-fila b{text-align:right}
 .uber-fila.grande b{font-size:26px}
 .uber-cargar{position:sticky;bottom:0;margin-top:12px;padding:10px 0 2px;background:var(--fondo)}
-.uber-cargar button{width:100%}
+.uber-botones{display:flex;gap:8px}
+.uber-botones button{flex:1;padding:10px 8px;font-size:14px}
+.uber-x{width:34px;min-width:34px;min-height:34px;padding:0;background:none;color:var(--suave);border:0;font-size:18px;line-height:1}
+.uber-fila .der{display:flex;align-items:center;gap:6px}
 .uber-dia{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0;min-height:0;cursor:pointer}
 .uber-dia b{font-size:16px}.uber-dia small{display:block;color:var(--suave);font-size:12.5px;font-weight:400}
 .uber-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 12px}
@@ -505,6 +508,22 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         <p id="msgUberGuardar" class="msg" role="status"></p>
         <details style="margin-top:10px"><summary class="ayuda">Ver el texto que leyó</summary><pre id="uberTexto"></pre></details>
       </div>
+      <div id="combForm" class="tarjeta" hidden>
+        <span class="eyebrow">Cargué combustible</span>
+        <div class="uber-tabs" id="combTipo" role="radiogroup" style="margin-top:10px">
+          <button type="button" role="radio" data-tipo="GNC" aria-checked="true" aria-selected="true">GNC</button>
+          <button type="button" role="radio" data-tipo="Nafta" aria-checked="false" aria-selected="false">Nafta</button>
+        </div>
+        <label for="combMonto">Monto pagado ($)</label>
+        <input id="combMonto" type="number" inputmode="decimal" min="1" step="any" placeholder="Ej: 2250">
+        <label for="combDia">Día</label>
+        <input id="combDia" type="date">
+        <div class="fila" style="margin-top:12px">
+          <button id="btnCombGuardar" type="button">Guardar</button>
+          <button id="btnCombCancelar" type="button" class="secundario">Cancelar</button>
+        </div>
+        <p id="msgComb" class="msg" role="status"></p>
+      </div>
       <div class="uber-tabs" role="tablist">
         <button id="uberTabDia" type="button" role="tab" aria-selected="false">Día</button>
         <button id="uberTabSemana" type="button" role="tab" aria-selected="true">Semana</button>
@@ -524,11 +543,15 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
           </table>
         </div>
         <div id="uberResumen" class="tarjeta"></div>
+        <div id="uberExtra"></div>
       </div>
-      <div id="uberVistaDia" hidden><div id="uberDetalle" class="tarjeta"></div></div>
+      <div id="uberVistaDia" hidden><div id="uberDetalle" class="tarjeta"></div><div id="uberExtraDia"></div></div>
       <p class="ayuda" style="margin:12px 2px 0">La captura se lee en tu celular, sin internet, y no se guarda: solo se guardan los números. Tocá un día de la semana para ver su detalle.</p>
       <div class="uber-cargar">
-        <button id="btnUberCargar" type="button">Cargar captura de Uber</button>
+        <div class="uber-botones">
+          <button id="btnUberCargar" type="button">Cargar captura</button>
+          <button id="btnCombustible" type="button" class="secundario">Cargué combustible</button>
+        </div>
         <p id="msgUber" class="msg" role="status"></p>
         <p id="ayudaUberWeb" class="ayuda" hidden>Cargar capturas anda solo en la app de Android (TRACKING SYSTEM). Acá podés ver y borrar lo que ya cargaste.</p>
       </div>
@@ -1405,86 +1428,192 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     $("ayudaUberWeb").hidden = !!ubic();
     if (!uberRef) uberRef = hoyUber();
     pintarNavegacion();
+    await sincronizarKm();
     const t = ++uberToken;                       // si se toca rápido, solo vale la última consulta
     if (uberVista === "dia") await pintarUberDia(uberRef, t); else await pintarUberSemana(uberRef, t);
   }
 
+  // ---- Km de la jornada (los suma la app con el GPS) y combustible ----
+  let faltaSQL9 = false;
+  const tablaFalta = (e) => !!e && /relation .*uber_(cargas|km)|does not exist|schema cache/i.test(String((e && e.message) || e));
+  const sinError = (r) => { if (r.error) { if (tablaFalta(r.error)) faltaSQL9 = true; return []; } return r.data || []; };
+
+  // sube a Supabase los km que la app anotó en el celular (solo si son más que los que ya están guardados)
+  async function sincronizarKm() {
+    const u = ubic();
+    if (!u || !u.kmJornada || !usuario) return;
+    try {
+      const r = await u.kmJornada();
+      const dias = (r && r.dias) || {}, claves = Object.keys(dias).sort();
+      if (!claves.length) return;
+      const nube = await sb.from("uber_km").select("dia,km").gte("dia", claves[0]).lte("dia", claves[claves.length - 1]);
+      if (nube.error) { if (tablaFalta(nube.error)) faltaSQL9 = true; return; }
+      const ya = new Map(nube.data.map((x) => [x.dia, Number(x.km)]));
+      const subir = claves.filter((d) => Number(dias[d]) > (ya.get(d) || 0)).map((d) => ({ chofer: usuario.id, dia: d, km: Number(dias[d]), actualizado: new Date().toISOString() }));
+      if (subir.length) await sb.from("uber_km").upsert(subir, { onConflict: "chofer,dia" });
+    } catch (e) { /* sin internet o app vieja: se vuelve a intentar la próxima vez */ }
+  }
+
+  // tarjeta "Combustible": lo cargado, lo que te queda y el combustible por km
+  function tarjetaCombustible(cargas, ganancia, kmJornada, conFecha) {
+    const caja = elem("div", "tarjeta");
+    caja.append(elem("span", "eyebrow", "Combustible"));
+    if (!cargas.length) { caja.append(elem("p", "ayuda", "Todavía no cargaste combustible en este período.")); return caja; }
+    const suma = (tipo) => cargas.filter((c) => c.tipo === tipo).reduce((a, c) => a + Number(c.ars), 0);
+    const gnc = suma("GNC"), nafta = suma("Nafta"), total = gnc + nafta;
+    if (ganancia > 0) caja.append(filaUber("Te queda", pesos(ganancia - total), true));      // sin ganancias cargadas no hay nada que restar
+    caja.append(filaUber("GNC", pesos(gnc)), filaUber("Nafta", pesos(nafta)),
+                filaUber("Combustible por km", kmJornada > 0 ? pesos(total / kmJornada) : "—"));
+    cargas.forEach((c) => {
+      const f = elem("div", "uber-fila");
+      f.append(elem("span", "", (conFecha ? ddmm(c.dia) + " · " : "") + c.tipo));
+      const der = elem("div", "der"); der.append(elem("b", "", pesos(Number(c.ars))));
+      const x = elem("button", "uber-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Borrar esta carga");
+      x.addEventListener("click", async () => {
+        if (!confirm("¿Borrar esta carga de " + c.tipo + " de " + pesos(Number(c.ars)) + "?")) return;
+        const { error } = await sb.from("uber_cargas").delete().eq("id", c.id);
+        if (error) { mensaje("msgUberDias", errorUber(error), false); return; }
+        cargarUberDias();
+      });
+      der.append(x); f.append(der); caja.append(f);
+    });
+    return caja;
+  }
+
   async function pintarUberSemana(ref, t) {
     const lun = lunesDe(ref), dom = sumaDias(lun, 6);
-    const [dias, viajes] = await Promise.all([
+    const [dias, viajes, cg, km] = await Promise.all([
       sb.from("uber_dias").select("*").gte("dia", lun).lte("dia", dom),
-      sb.from("uber_viajes").select("dia,ars,km,cancelado").gte("dia", lun).lte("dia", dom)
+      sb.from("uber_viajes").select("dia,ars,km,cancelado").gte("dia", lun).lte("dia", dom),
+      sb.from("uber_cargas").select("*").gte("dia", lun).lte("dia", dom).order("dia"),
+      sb.from("uber_km").select("dia,km").gte("dia", lun).lte("dia", dom)
     ]);
     if (t !== uberToken) return;
     const err = dias.error || viajes.error;
     if (err) { mensaje("msgUberDias", errorUber(err), false); return; }
     $("msgUberDias").textContent = "";
+    const cargas = sinError(cg), kmDia = new Map(sinError(km).map((x) => [x.dia, Number(x.km)]));
     const resumen = new Map(dias.data.map((r) => [r.dia, r]));
     const porDia = new Map();
     viajes.data.forEach((v) => { if (!porDia.has(v.dia)) porDia.set(v.dia, []); porDia.get(v.dia).push(v); });
     const cuerpo = $("uberFilas"); cuerpo.replaceChildren();
-    let nViajes = 0, km = 0, ganancia = 0, conectado = 0, incentivos = 0;
+    let nViajes = 0, kmTabla = 0, ganancia = 0, conectado = 0, incentivos = 0;
+    let kmJ = 0, kmPasConGps = 0, gananciaConGps = 0;      // solo de los días que tienen km del GPS
     for (let i = 0; i < 7; i++) {
       const dia = sumaDias(lun, i), r = resumen.get(dia) || null, m = UBER.metricas(porDia.get(dia) || [], r);
       const n = r && r.viajes ? r.viajes : m.cantidad;
-      nViajes += n; km += m.km; ganancia += m.total; conectado += m.conectadoMin; incentivos += m.incentivos;
+      const kj = kmDia.has(dia) && kmDia.get(dia) > 0 ? kmDia.get(dia) : null;
+      nViajes += n; ganancia += m.total; conectado += m.conectadoMin; incentivos += m.incentivos;
+      kmTabla += kj !== null ? kj : m.km;
+      if (kj !== null) { kmJ += kj; kmPasConGps += m.km; gananciaConGps += m.total; }
       const tr = elem("tr", ""); tr.tabIndex = 0; tr.setAttribute("role", "button");
-      const vacio = n === 0 && m.total === 0;
-      [etiquetaDia(dia), String(n), dosDec(m.km), pesos(m.total)].forEach((txt, k) => { const td = elem("td", k && vacio ? "cero" : "", txt); tr.append(td); });
+      const vacio = n === 0 && m.total === 0 && kj === null;
+      [etiquetaDia(dia), String(n), dosDec(kj !== null ? kj : m.km), pesos(m.total)].forEach((txt, k) => { const td = elem("td", k && vacio ? "cero" : "", txt); tr.append(td); });
       const abrir = () => { uberVista = "dia"; uberRef = dia; cargarUberDias(); };
       tr.addEventListener("click", abrir);
       tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrir(); } });
       cuerpo.append(tr);
     }
     const pie = $("uberTotal"); pie.replaceChildren();
-    const tr = elem("tr", ""); ["Total", String(nViajes), dosDec(km), pesos(ganancia)].forEach((txt) => tr.append(elem("td", "", txt))); pie.append(tr);
+    const tr = elem("tr", ""); ["Total", String(nViajes), dosDec(kmTabla), pesos(ganancia)].forEach((txt) => tr.append(elem("td", "", txt))); pie.append(tr);
 
     const caja = $("uberResumen"); caja.replaceChildren();
-    if (nViajes === 0 && ganancia === 0) { caja.append(elem("p", "ayuda", "No hay nada cargado esta semana.")); return; }
-    const m = UBER.metricas(viajes.data, { total: ganancia, conectado_min: conectado, incentivos: incentivos });
-    const montos = viajes.data.filter((v) => !v.cancelado).map((v) => Number(v.ars));
-    caja.append(filaUber("Ganancia", pesos(ganancia), true),
-                filaUber("Viajes", nViajes + (m.cancelados ? " (+" + m.cancelados + " cancel.)" : "")),
-                filaUber("Promedio por viaje", pesos(m.promedio)));
-    if (montos.length) caja.append(filaUber("Mejor / más chico", pesos(Math.max(...montos)) + " / " + pesos(Math.min(...montos))));
-    if (conectado) caja.append(filaUber("Conectado", horasMin(conectado)));
-    if (m.porHora !== null) caja.append(filaUber("Por hora conectado", pesos(m.porHora)));
-    if (m.km > 0) caja.append(filaUber("Km con pasajero", dosDec(m.km) + " km"), filaUber("Por km con pasajero", pesos(m.porKm)));
-    if (incentivos) caja.append(filaUber("Incentivos", pesos(incentivos)));
+    const extra = $("uberExtra"); extra.replaceChildren();
+    if (nViajes === 0 && ganancia === 0) {
+      caja.append(elem("p", "ayuda", "No hay nada cargado esta semana."));
+      if (kmJ > 0) caja.append(filaUber("Km de la jornada", dosDec(kmJ) + " km"));
+    } else {
+      const m = UBER.metricas(viajes.data, { total: ganancia, conectado_min: conectado, incentivos: incentivos });
+      const montos = viajes.data.filter((v) => !v.cancelado).map((v) => Number(v.ars));
+      caja.append(filaUber("Ganancia", pesos(ganancia), true),
+                  filaUber("Viajes", nViajes + (m.cancelados ? " (+" + m.cancelados + " cancel.)" : "")),
+                  filaUber("Promedio por viaje", pesos(m.promedio)));
+      if (montos.length) caja.append(filaUber("Mejor / más chico", pesos(Math.max(...montos)) + " / " + pesos(Math.min(...montos))));
+      if (conectado) caja.append(filaUber("Conectado", horasMin(conectado)));
+      if (m.porHora !== null) caja.append(filaUber("Por hora conectado", pesos(m.porHora)));
+      if (m.km > 0) caja.append(filaUber("Km con pasajero", dosDec(m.km) + " km"), filaUber("Por km con pasajero", pesos(m.porKm)));
+      if (kmJ > 0) caja.append(filaUber("Km de la jornada", dosDec(kmJ) + " km"), filaUber("Km en vacío", dosDec(Math.max(0, kmJ - kmPasConGps)) + " km"),
+                               filaUber("Por km de la jornada", pesos(gananciaConGps / kmJ)));
+      if (incentivos) caja.append(filaUber("Incentivos", pesos(incentivos)));
+    }
+    extra.append(tarjetaCombustible(cargas, ganancia, kmJ, true));
   }
 
   async function pintarUberDia(dia, t) {
-    const caja = $("uberDetalle");
-    const [r, v, inc] = await Promise.all([
+    const caja = $("uberDetalle"), extra = $("uberExtraDia");
+    const [r, v, inc, cg, km] = await Promise.all([
       sb.from("uber_dias").select("*").eq("dia", dia).maybeSingle(),
       sb.from("uber_viajes").select("*").eq("dia", dia).order("hora"),
-      sb.from("uber_incentivos").select("*").eq("dia", dia).order("hora")
+      sb.from("uber_incentivos").select("*").eq("dia", dia).order("hora"),
+      sb.from("uber_cargas").select("*").eq("dia", dia).order("creado"),
+      sb.from("uber_km").select("dia,km").eq("dia", dia)
     ]);
     if (t !== uberToken) return;
     if (r.error || v.error || inc.error) { mensaje("msgUberDias", errorUber(r.error || v.error || inc.error), false); return; }
     $("msgUberDias").textContent = "";
-    caja.replaceChildren();
-    if (!r.data && !v.data.length && !inc.data.length) { caja.append(elem("p", "ayuda", "No hay nada cargado este día.")); return; }
+    caja.replaceChildren(); extra.replaceChildren();
+    const cargas = sinError(cg), filaKm = sinError(km)[0], kj = filaKm && Number(filaKm.km) > 0 ? Number(filaKm.km) : null;
+    if (!r.data && !v.data.length && !inc.data.length && !cargas.length && kj === null) { caja.append(elem("p", "ayuda", "No hay nada cargado este día.")); return; }
+    if (!r.data && !v.data.length && !inc.data.length) caja.append(elem("p", "ayuda", "Todavía no cargaste capturas de Uber de este día."));
     const m = UBER.metricas(v.data, r.data);
-    const k = elem("div", "uber-kpis");
-    k.append(kpi("Total del día", pesos(m.total), true), kpi("Suma de los viajes", pesos(m.suma)), kpi("Promedio por viaje", pesos(m.promedio)),
-             kpi("Por hora conectado", pesos(m.porHora)), kpi("Por km con pasajero", pesos(m.porKm)),
-             kpi("Km con pasajero", dosDec(m.km) + " km"), kpi("Incentivos", pesos(m.incentivos)), kpi("Cancelados", String(m.cancelados)));
-    caja.append(k);
+    if (r.data || v.data.length || inc.data.length) {
+      const k = elem("div", "uber-kpis");
+      k.append(kpi("Total del día", pesos(m.total), true), kpi("Suma de los viajes", pesos(m.suma)), kpi("Promedio por viaje", pesos(m.promedio)),
+               kpi("Por hora conectado", pesos(m.porHora)), kpi("Por km con pasajero", pesos(m.porKm)),
+               kpi("Km con pasajero", dosDec(m.km) + " km"), kpi("Incentivos", pesos(m.incentivos)), kpi("Cancelados", String(m.cancelados)));
+      if (kj !== null) k.append(kpi("Km de la jornada", dosDec(kj) + " km"), kpi("Km en vacío", dosDec(Math.max(0, kj - m.km)) + " km"));
+      caja.append(k);
+    } else if (kj !== null) {
+      const k = elem("div", "uber-kpis"); k.append(kpi("Km de la jornada", dosDec(kj) + " km", true)); caja.append(k);
+    }
     if (m.conectadoMin) caja.append(elem("p", "ayuda", "Conectado " + horasMin(m.conectadoMin) + " · " + m.cantidad + " viajes"));
     v.data.forEach((x) => caja.append(lineaViaje(x)));
     inc.data.forEach((i) => caja.append(elem("p", "ayuda", "Incentivo " + i.hora + ": " + pesos(Number(i.ars)))));
-    const borrar = elem("button", "secundario", "Borrar este día");
-    borrar.type = "button"; borrar.style.marginTop = "12px";
-    borrar.addEventListener("click", async () => {
-      if (!confirm("¿Borrar lo de Uber de este día? No se puede deshacer.")) return;
-      const res = await Promise.all(["uber_dias", "uber_viajes", "uber_incentivos"].map((tabla) => sb.from(tabla).delete().eq("dia", dia)));
-      const e = res.map((x) => x.error).find(Boolean);
-      if (e) { mensaje("msgUberDias", errorUber(e), false); return; }
-      cargarUberDias();
-    });
-    caja.append(borrar);
+    if (r.data || v.data.length || inc.data.length) {
+      const borrar = elem("button", "secundario", "Borrar este día");
+      borrar.type = "button"; borrar.style.marginTop = "12px";
+      borrar.addEventListener("click", async () => {
+        if (!confirm("¿Borrar lo de Uber de este día? No se puede deshacer.")) return;
+        const res = await Promise.all(["uber_dias", "uber_viajes", "uber_incentivos"].map((tabla) => sb.from(tabla).delete().eq("dia", dia)));
+        const e = res.map((x) => x.error).find(Boolean);
+        if (e) { mensaje("msgUberDias", errorUber(e), false); return; }
+        cargarUberDias();
+      });
+      caja.append(borrar);
+    }
+    extra.append(tarjetaCombustible(cargas, m.total, kj || 0, false));
   }
+
+  // ---- Formulario "Cargué combustible" ----
+  let combTipo = "GNC";
+  function elegirTipoComb(tipo) {
+    combTipo = tipo;
+    document.querySelectorAll("#combTipo button").forEach((b) => { const on = b.dataset.tipo === tipo; b.setAttribute("aria-selected", String(on)); b.setAttribute("aria-checked", String(on)); });
+  }
+  document.querySelectorAll("#combTipo button").forEach((b) => b.addEventListener("click", () => elegirTipoComb(b.dataset.tipo)));
+  $("btnCombustible").addEventListener("click", () => {
+    $("combDia").value = uberVista === "dia" && uberRef ? uberRef : hoyUber();
+    $("combMonto").value = ""; $("msgComb").textContent = "";
+    $("combForm").hidden = false;
+    $("combForm").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("combMonto").focus({ preventScroll: true });
+  });
+  $("btnCombCancelar").addEventListener("click", () => { $("combForm").hidden = true; });
+  $("btnCombGuardar").addEventListener("click", async () => {
+    const ars = Number($("combMonto").value), dia = $("combDia").value;
+    if (!(ars > 0)) { mensaje("msgComb", "Escribí cuánto pagaste.", false); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) { mensaje("msgComb", "Elegí el día.", false); return; }
+    $("btnCombGuardar").disabled = true;
+    try {
+      const { error } = await sb.from("uber_cargas").insert({ chofer: usuario.id, dia: dia, tipo: combTipo, ars: ars });
+      if (error) { mensaje("msgComb", tablaFalta(error) ? "Falta correr 9-combustible.sql en Supabase (SQL Editor)." : enCastellano(error), false); return; }
+      $("combForm").hidden = true;
+      mensaje("msgUber", "Listo, guardé la carga de " + combTipo + " de " + pesos(ars) + ".", true);
+      uberRef = dia > hoyUber() ? hoyUber() : dia;
+      $("pantalla_uber").scrollTop = 0;
+      cargarUberDias();
+    } finally { $("btnCombGuardar").disabled = false; }
+  });
 
   const irUber = (dir) => { uberRef = sumaDias(uberRef, dir * (uberVista === "dia" ? 1 : 7)); if (uberRef > hoyUber()) uberRef = hoyUber(); cargarUberDias(); };
   $("uberTabDia").addEventListener("click", () => { uberVista = "dia"; cargarUberDias(); });

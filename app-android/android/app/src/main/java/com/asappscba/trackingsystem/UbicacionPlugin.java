@@ -295,6 +295,20 @@ public class UbicacionPlugin extends Plugin {
         } catch (Exception e) { /* queda la notificación de descarga para tocarla */ }
     }
 
+    /** Km que hizo el auto en cada día de Uber (los suma el servicio de ubicación con el GPS): { dias: { "AAAA-MM-DD": km } }. */
+    @PluginMethod
+    public void kmJornada(PluginCall call) {
+        JSObject dias = new JSObject();
+        for (java.util.Map.Entry<String, ?> e : UbicacionService.prefs(getContext()).getAll().entrySet()) {
+            if (e.getKey().startsWith("kmm_") && e.getValue() instanceof Long) {
+                dias.put(e.getKey().substring(4), Math.round(((Long) e.getValue()) / 100.0) / 10.0);   // metros a km, un decimal
+            }
+        }
+        JSObject r = new JSObject();
+        r.put("dias", dias);
+        call.resolve(r);
+    }
+
     /** Botón "Instalar a mano" del cartel: vuelve a abrir el instalador con la versión ya bajada. */
     @PluginMethod
     public void instalarAMano(PluginCall call) {
