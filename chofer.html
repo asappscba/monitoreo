@@ -535,6 +535,13 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
           <button id="btnImprimir" type="button">Imprimir QR</button>
           <a id="btnProbar" class="boton secundario">Probar como pasajero</a>
         </div>
+        <div class="fila">
+          <button id="btnQrCompartir" type="button" class="secundario">Compartir imagen</button>
+          <button id="btnQrCopiar" type="button" class="secundario">Copiar imagen</button>
+          <button id="btnQrDescargar" type="button" class="secundario">Descargar imagen</button>
+        </div>
+        <p id="msgQr" class="msg" role="status"></p>
+        <p class="ayuda">La imagen es solo el QR, con un borde blanco, para mandarlo por WhatsApp o imprimirlo desde otra app.</p>
         <p class="ayuda">"Probar como pasajero" abre la página que ve el pasajero y siempre arranca de cero (con todos los minutos), así podés probarla las veces que quieras.</p>
       </div>
       <form id="formMinutos" class="tarjeta">
@@ -940,7 +947,85 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     contenedor.innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
   }
 
+  // ---------- Imagen del QR (solo el QR, para compartir, copiar o guardar) ----------
+  function qrComoPNG(texto) {
+    return new Promise((resolver, rechazar) => {
+      if (!window.qrcode) { rechazar(new Error("no cargó el generador de QR")); return; }
+      const qr = qrcode(0, "M");
+      qr.addData(texto);
+      qr.make();
+      const n = qr.getModuleCount(), borde = 4, celda = Math.max(4, Math.floor(1024 / (n + borde * 2)));
+      const lado = celda * (n + borde * 2);
+      const c = document.createElement("canvas");
+      c.width = c.height = lado;
+      const g = c.getContext("2d");
+      g.fillStyle = "#ffffff";
+      g.fillRect(0, 0, lado, lado);
+      g.fillStyle = "#000000";
+      for (let f = 0; f < n; f++) for (let col = 0; col < n; col++) if (qr.isDark(f, col)) g.fillRect((col + borde) * celda, (f + borde) * celda, celda, celda);
+      c.toBlob((b) => (b ? resolver(b) : rechazar(new Error("no se pudo armar la imagen"))), "image/png");
+    });
+  }
+
+  function aBase64(blob) {
+    return new Promise((resolver, rechazar) => {
+      const l = new FileReader();
+      l.onload = () => resolver(String(l.result).split(",")[1] || "");
+      l.onerror = () => rechazar(l.error);
+      l.readAsDataURL(blob);
+    });
+  }
+
+  function descargarBlob(blob, nombre) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = nombre;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  $("btnQrCompartir").addEventListener("click", async () => {
+    mensaje("msgQr", "", true);
+    try {
+      const blob = await qrComoPNG(direccionPasajero());
+      const u = ubic();
+      if (u) {                                   // dentro de la app: menú de compartir de Android
+        try { await u.compartirImagen({ base64: await aBase64(blob) }); }
+        catch (e) { mensaje("msgQr", "Para compartir desde la app hace falta instalar la versión nueva (el cartel de arriba te avisa).", false); }
+        return;
+      }
+      const archivo = new File([blob], "qr-tracking-system.png", { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+        try { await navigator.share({ files: [archivo], title: "QR TRACKING SYSTEM" }); }
+        catch (e) { if (e && e.name !== "AbortError") mensaje("msgQr", "No se pudo abrir el menú de compartir.", false); }
+        return;
+      }
+      descargarBlob(blob, "qr-tracking-system.png");   // sin menú de compartir: se descarga
+      mensaje("msgQr", "Tu navegador no tiene menú de compartir: se descargó la imagen.", true);
+    } catch (e) { mensaje("msgQr", "No se pudo armar la imagen del QR.", false); }
+  });
+
+  $("btnQrCopiar").addEventListener("click", async () => {
+    mensaje("msgQr", "", true);
+    try {
+      const blob = await qrComoPNG(direccionPasajero());
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      mensaje("msgQr", "Imagen copiada. Pegala en WhatsApp o donde quieras.", true);
+    } catch (e) { mensaje("msgQr", "Este navegador no deja copiar la imagen. Usá Descargar imagen o Compartir imagen.", false); }
+  });
+
+  $("btnQrDescargar").addEventListener("click", async () => {
+    mensaje("msgQr", "", true);
+    try {
+      descargarBlob(await qrComoPNG(direccionPasajero()), "qr-tracking-system.png");
+      mensaje("msgQr", "Listo: la imagen se guardó en Descargas.", true);
+    } catch (e) { mensaje("msgQr", "No se pudo armar la imagen del QR.", false); }
+  });
+
   function prepararQR() {
+    // Dentro de la app, copiar y descargar no andan bien: se comparte con el menú de Android
+    $("btnQrCopiar").hidden = !!ubic() || !window.ClipboardItem;
+    $("btnQrDescargar").hidden = !!ubic();
     const dir = direccionPasajero();
     $("direccion").textContent = dir;
     // La prueba siempre arranca de cero (#reiniciar) y la página del pasajero muestra "Volver al panel" (prueba=1)
