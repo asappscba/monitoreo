@@ -286,6 +286,19 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 .uber-viaje:first-child{border-top:0}.uber-viaje span:last-child{color:var(--suave);text-align:right}
 .uber-cancel{color:var(--error)}
 #uberTexto{white-space:pre-wrap;font-size:12px;color:var(--suave);max-height:240px;overflow:auto}
+
+/* Cartel "Bajando la app": tapa todo para que no se toquen otros botones mientras se actualiza */
+#cartelBajando{position:fixed;inset:0;z-index:3000;background:rgba(6,11,20,.88);display:flex;align-items:center;justify-content:center;padding:24px;backdrop-filter:blur(3px)}
+#cartelBajando[hidden]{display:none}
+#cartelBajando .caja{width:100%;max-width:360px;background:var(--tarjeta);border:1px solid var(--borde);border-radius:20px;padding:24px 20px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+#cartelBajando h2{margin:0 0 6px;font-size:20px}
+#cartelBajando p{margin:6px 0;font-size:14px;color:var(--suave)}
+#cartelBajando .progreso{height:10px;border-radius:99px;background:var(--tarjeta-2);border:1px solid var(--borde);overflow:hidden;margin:16px 0 8px}
+#cartelBajando .progreso i{display:block;height:100%;width:0;background:var(--acento);border-radius:99px;transition:width .4s}
+#cartelBajando .progreso.sin i{width:35%;animation:vaivien 1.2s ease-in-out infinite alternate}
+@keyframes vaivien{from{margin-left:0}to{margin-left:65%}}
+#cartelBajando .pct{font-size:28px;font-weight:800;color:var(--texto)}
+#cartelBajando .stop{font-weight:700;color:var(--texto)}
 </style>
 </head>
 <body>
@@ -407,6 +420,17 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   </header>
 
   <!-- Menú lateral -->
+  <div id="cartelBajando" hidden role="alertdialog" aria-live="polite" aria-labelledby="bajandoTitulo">
+    <div class="caja">
+      <h2 id="bajandoTitulo">Bajando la app nueva</h2>
+      <div class="pct" id="bajandoPct">…</div>
+      <div class="progreso sin" id="bajandoBarraCaja"><i id="bajandoBarra"></i></div>
+      <p id="bajandoTexto">Esto puede tardar un ratito.</p>
+      <p class="stop">No toques nada: se instala sola y la app se vuelve a abrir.</p>
+      <button id="bajandoCerrar" type="button" class="secundario" hidden>Cerrar</button>
+    </div>
+  </div>
+
   <div id="avisoApp" hidden role="alert">
     <strong id="avisoAppTitulo">Hay una versión nueva de la app</strong>
     <p id="avisoAppTexto"></p>
@@ -1460,6 +1484,50 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   const URL_ULTIMA_APP = "https://api.github.com/repos/asappscba/monitoreo/releases/tags/app-latest";
   let versionNueva = null, buscadoEn = 0;
 
+  // ---------- Cartel grande "Bajando la app" (tapa la pantalla para que no se toquen otros botones) ----------
+  let relojBajando = null;
+  function ocultarBajando() { clearInterval(relojBajando); relojBajando = null; $("cartelBajando").hidden = true; }
+  function mostrarBajando() {
+    const u = ubic(); const t0 = Date.now(); let ultimoEstado = "bajando", desdeListo = 0;
+    $("avisoApp").hidden = true;
+    $("cartelBajando").hidden = false;
+    $("bajandoCerrar").hidden = true;
+    $("bajandoTitulo").textContent = "Bajando la app nueva";
+    $("bajandoPct").textContent = "…";
+    $("bajandoBarraCaja").classList.add("sin"); $("bajandoBarra").style.width = "";
+    $("bajandoTexto").textContent = "Esto puede tardar un ratito.";
+    clearInterval(relojBajando);
+    relojBajando = setInterval(async () => {
+      const seg = Math.round((Date.now() - t0) / 1000);
+      let p = null;
+      try { if (u && u.progresoActualizacion) p = await u.progresoActualizacion(); } catch (e) { p = null; }
+      if (p && p.estado === "fallo") {
+        $("bajandoTitulo").textContent = "No se pudo bajar";
+        $("bajandoPct").textContent = "";
+        $("bajandoTexto").textContent = "Revisá que tengas internet. Se vuelve a intentar sola más tarde.";
+        $("bajandoBarraCaja").classList.add("sin");
+        $("bajandoCerrar").hidden = false; clearInterval(relojBajando); return;
+      }
+      if (p && p.estado === "listo") {
+        if (!desdeListo) desdeListo = Date.now();
+        $("bajandoTitulo").textContent = "Instalando…";
+        $("bajandoPct").textContent = "100%";
+        $("bajandoBarraCaja").classList.remove("sin"); $("bajandoBarra").style.width = "100%";
+        $("bajandoTexto").textContent = "Si Android te pide confirmar, tocá Actualizar.";
+        if (Date.now() - desdeListo > 45000) $("bajandoCerrar").hidden = false;   // por si se trabó
+      } else if (p && p.total > 0) {
+        const pct = Math.min(99, Math.round(100 * p.bytes / p.total));
+        $("bajandoPct").textContent = pct + "%";
+        $("bajandoBarraCaja").classList.remove("sin"); $("bajandoBarra").style.width = pct + "%";
+        $("bajandoTexto").textContent = "Bajando… " + (p.bytes / 1048576).toFixed(1) + " de " + (p.total / 1048576).toFixed(1) + " MB";
+      } else {
+        $("bajandoPct").textContent = seg + " s";                     // app sin medidor de avance: al menos se ve que sigue
+      }
+      if (seg > 180) $("bajandoCerrar").hidden = false;                // nunca queda tapada para siempre
+    }, 1000);
+  }
+  $("bajandoCerrar").addEventListener("click", ocultarBajando);
+
   // El cartel tiene dos formas: "sola" (la app ya la está bajando, no hay nada para apretar) y "manual" (hay que tocar el botón)
   function formaAviso(sola) {
     $("avisoAppTitulo").textContent = sola ? "Actualizando la app…" : "Hay una versión nueva de la app";
@@ -1493,7 +1561,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
           if (r && r.descargando) {
             formaAviso(true);
             $("avisoAppTexto").textContent = texto + " La estoy bajando sola, no tenés que tocar nada. Se instala en unos segundos y la app se vuelve a abrir. Si Android te pide confirmar, tocá Actualizar.";
-            $("avisoApp").hidden = false;
+            mostrarBajando();
             return;
           }
           if (r && r.permiso === false) {
@@ -1515,6 +1583,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       if (r && r.permiso === false) { t.textContent = "Primero permití que esta app instale actualizaciones (se abrió esa pantalla) y volvé a tocar Actualizar ahora."; return; }
       formaAviso(true);
       t.textContent = "Bajando la versión nueva… Se instala sola; si Android te pide confirmar, tocá Actualizar. Si no se abre, tocá el aviso de descarga.";
+      mostrarBajando();
     } catch (e) {
       // La app instalada todavía no sabe bajarla sola: se abre la descarga en el navegador
       location.href = versionNueva.url;
