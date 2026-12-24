@@ -463,6 +463,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         </div>
         <div class="fila" style="margin-top:12px">
           <button id="btnUberGuardar" type="button">Guardar</button>
+          <button id="btnUberOtra" type="button" class="secundario">Agregar otra captura</button>
           <button id="btnUberDescartar" type="button" class="secundario">Descartar</button>
         </div>
         <p id="msgUberGuardar" class="msg" role="status"></p>
@@ -1202,6 +1203,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   }
 
   let uberLeido = null;                    // lo que se leyó de las capturas, antes de guardar
+  let uberLecturas = [], uberTextos = [];  // cada captura cargada; se suman hasta guardar o descartar
   function unirLecturas(lecturas) {
     const todo = { viajes: [], incentivos: [], resumenes: [] };
     const visto = new Set();
@@ -1258,16 +1260,18 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       if (r.cancelado || !r.imagenes || !r.imagenes.length) { $("msgUber").textContent = ""; return; }
       mensaje("msgUber", "Leyendo " + r.imagenes.length + " captura" + (r.imagenes.length === 1 ? "" : "s") + "…", true);
       await new Promise((ok) => setTimeout(ok, 30));
-      const lecturas = r.imagenes.map((im) => UBER.leer(im.lineas));
-      uberLeido = unirLecturas(lecturas);
-      $("uberTexto").textContent = r.imagenes.map((im) => UBER.legible(im.lineas)).join("\n\n— — —\n\n");
-      if (!uberLeido.viajes.length && !uberLeido.incentivos.length && !uberLeido.resumenes.length) {
-        $("uberRevisar").hidden = true;
-        mensaje("msgUber", "No encontré viajes ni resumen en esa captura. Probá con el «Historial de ganancias» o el resumen del día.", false);
+      const nuevas = r.imagenes.map((im) => UBER.leer(im.lineas));
+      const utiles = nuevas.filter((l) => l.viajes.length || l.incentivos.length || l.resumenes.length);
+      if (!utiles.length) {
+        mensaje("msgUber", "No encontré viajes ni resumen en " + (nuevas.length === 1 ? "esa captura" : "esas capturas") + ". Probá con el «Historial de ganancias» o el resumen del día.", false);
         return;
       }
-      $("msgUber").textContent = "";
-      $("uberDiaSin").value = "";
+      if ($("uberRevisar").hidden) { uberLecturas = []; uberTextos = []; $("uberDiaSin").value = ""; }   // si ya hay una revisión abierta, se suma a ella
+      uberLecturas.push(...utiles);
+      uberTextos.push(...r.imagenes.map((im) => UBER.legible(im.lineas)));
+      uberLeido = unirLecturas(uberLecturas);
+      $("uberTexto").textContent = uberTextos.join("\n\n— — —\n\n");
+      mensaje("msgUber", uberLecturas.length + " captura" + (uberLecturas.length === 1 ? "" : "s") + " cargada" + (uberLecturas.length === 1 ? "" : "s") + (utiles.length < nuevas.length ? " (alguna no tenía datos y se salteó)" : "") + ".", true);
       pintarRevision();
     } catch (e) {
       const falta = /not implemented|UNIMPLEMENTED/i.test(String((e && e.message) || e)) || (e && e.code === "UNIMPLEMENTED");
@@ -1276,7 +1280,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   }
   $("btnUberCargar").addEventListener("click", cargarCaptura);
   $("uberDiaSin").addEventListener("change", () => { if (uberLeido) pintarRevision(); });
-  $("btnUberDescartar").addEventListener("click", () => { uberLeido = null; $("uberRevisar").hidden = true; });
+  $("btnUberOtra").addEventListener("click", cargarCaptura);
+  $("btnUberDescartar").addEventListener("click", () => { uberLeido = null; uberLecturas = []; uberTextos = []; $("uberRevisar").hidden = true; $("msgUber").textContent = ""; });
 
   $("btnUberGuardar").addEventListener("click", async () => {
     if (!uberLeido) return;
@@ -1297,7 +1302,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       if (!e && viajes.length) ({ error: e } = await sb.from("uber_viajes").upsert(viajes, { onConflict: "chofer,dia,hora,ars,cancelado", ignoreDuplicates: true }));
       if (!e && incentivos.length) ({ error: e } = await sb.from("uber_incentivos").upsert(incentivos, { onConflict: "chofer,dia,hora,ars", ignoreDuplicates: true }));
       if (e) { mensaje("msgUberGuardar", errorUber(e), false); return; }
-      uberLeido = null; $("uberRevisar").hidden = true;
+      uberLeido = null; uberLecturas = []; uberTextos = []; $("uberRevisar").hidden = true;
       mensaje("msgUber", "Listo, guardado. Si cargás otra captura que se pisa con ésta, no se duplica nada.", true);
       cargarUberDias();
     } finally { $("btnUberGuardar").disabled = false; }
