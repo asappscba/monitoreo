@@ -23,6 +23,7 @@ import android.os.PowerManager;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.webkit.WebView;
 
@@ -338,10 +339,18 @@ public class UbicacionPlugin extends Plugin {
     /** Abre la galería para elegir una o varias capturas; las lee y devuelve las líneas de texto. */
     @PluginMethod
     public void leerCaptura(PluginCall call) {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("image/*");
-        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        Intent i;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Selector de fotos de Android: se tocan todas las que se quieran y se confirma
+            i = new Intent(MediaStore.ACTION_PICK_IMAGES);
+            i.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, Math.min(20, MediaStore.getPickImagesMaxLimit()));
+        } else {
+            // Celulares más viejos: selector de archivos (para elegir varias, dejar apretada una foto)
+            i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("image/*");
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        }
         startActivityForResult(call, i, "capturasElegidas");
     }
 
