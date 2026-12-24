@@ -2,7 +2,6 @@ package com.asappscba.trackingsystem;
 
 import android.Manifest;
 import android.app.DownloadManager;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.Context;
@@ -10,7 +9,6 @@ import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
@@ -44,10 +42,8 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -284,37 +280,27 @@ public class UbicacionPlugin extends Plugin {
     }
 
     /**
-     * Instala con el instalador de Android pidiendo que NO haga falta confirmar. Android lo respeta (12 o más)
-     * cuando esta app fue la que instaló la versión anterior; si no, pide confirmar (InstalacionReceiver).
+     * Abre el instalador de siempre de Android con la versión ya bajada (pantalla "¿Querés actualizar esta app?",
+     * se toca Actualizar). Es lo mismo que hace Ubi Ubi y anda en todos los celulares; la instalación "en silencio"
+     * con PackageInstaller se probó y a veces se quedaba sin avisar, así que se sacó.
      */
-    private static void instalarApk(Context ctx, File archivo) {
+    static void instalarApk(Context ctx, File archivo) {
         try {
             if (!archivo.exists() || archivo.length() < 100_000) return;
-            PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
-            PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-            int id = pi.createSession(params);
-            try (PackageInstaller.Session sesion = pi.openSession(id)) {
-                try (FileInputStream in = new FileInputStream(archivo); OutputStream out = sesion.openWrite("tracking-system", 0, archivo.length())) {
-                    byte[] buf = new byte[65536];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                    sesion.fsync(out);
-                }
-                Intent resultado = new Intent(ctx, InstalacionReceiver.class);
-                int banderas = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-                sesion.commit(PendingIntent.getBroadcast(ctx, id, resultado, banderas).getIntentSender());
-            }
-        } catch (Exception e) {
-            // Último recurso: abrir el archivo con el instalador de siempre
-            try {
-                Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", archivo);
-                Intent i = new Intent(Intent.ACTION_VIEW);
-                i.setDataAndType(uri, "application/vnd.android.package-archive");
-                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(i);
-            } catch (Exception e2) { /* queda la notificación de descarga para tocarla */ }
-        }
+            Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", archivo);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+        } catch (Exception e) { /* queda la notificación de descarga para tocarla */ }
+    }
+
+    /** Botón "Instalar a mano" del cartel: vuelve a abrir el instalador con la versión ya bajada. */
+    @PluginMethod
+    public void instalarAMano(PluginCall call) {
+        Context c = getContext().getApplicationContext();
+        instalarApk(c, new File(c.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "tracking-system-nueva.apk"));
+        call.resolve();
     }
 
     /** Abre el menú de compartir de Android con la imagen del QR (WhatsApp, Drive, Galería, impresoras…). */
