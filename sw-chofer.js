@@ -4,11 +4,12 @@
 // pasa por acá. Si cambiás algo y no lo ves en el celular, subí
 // el número de VERSION y volvé a subir este archivo.
 // ================================================================
-const VERSION = "chofer-v27";
+const VERSION = "chofer-v28";
 const BASICOS = [
   "chofer.html",
   "config.js",
   "mapa.js",
+  "uber.js",
   "manifest.webmanifest",
   "icono-192.png",
   "icono-512.png",

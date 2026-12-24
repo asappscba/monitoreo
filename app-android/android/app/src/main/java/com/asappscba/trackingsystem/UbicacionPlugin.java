@@ -12,6 +12,10 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapRegionDecoder;
+import android.graphics.Color;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -22,14 +26,17 @@ import android.print.PrintManager;
 import android.provider.Settings;
 import android.webkit.WebView;
 
+import androidx.activity.result.ActivityResult;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.content.pm.PackageInfoCompat;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -37,11 +44,21 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 /**
  * Puente entre el panel (chofer.html) y el servicio que manda la ubicación.
- * Métodos: info, iniciar, detener, bateria, ajustes.
+ * Métodos: info, iniciar, detener, bateria, ajustes, imprimir, compartirImagen, actualizar, leerCaptura.
  */
 @CapacitorPlugin(
     name = "Ubicacion",
@@ -310,5 +327,134 @@ public class UbicacionPlugin extends Plugin {
             c.startActivity(i);
         } catch (Exception e) { /* sin pantalla para abrir */ }
         call.resolve(estado());
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Lector de capturas de Uber (mismo lector y mismos pasos que Ubi Ubi: ML Kit, en el celular).
+    // El texto se interpreta en uber.js; acá solo se lee la imagen y se devuelven las líneas con su
+    // posición y si cada palabra está pintada de azul (el día elegido en la barra de la semana).
+    // ---------------------------------------------------------------------------------------------
+
+    /** Abre la galería para elegir una o varias capturas; las lee y devuelve las líneas de texto. */
+    @PluginMethod
+    public void leerCaptura(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("image/*");
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        startActivityForResult(call, i, "capturasElegidas");
+    }
+
+    @ActivityCallback
+    private void capturasElegidas(PluginCall call, ActivityResult resultado) {
+        if (call == null) return;
+        Intent datos = resultado == null ? null : resultado.getData();
+        if (resultado == null || resultado.getResultCode() != android.app.Activity.RESULT_OK || datos == null) {
+            JSObject vacio = new JSObject();
+            vacio.put("imagenes", new JSArray());
+            vacio.put("cancelado", true);
+            call.resolve(vacio);
+            return;
+        }
+        final List<Uri> uris = new ArrayList<>();
+        if (datos.getClipData() != null) {
+            for (int k = 0; k < datos.getClipData().getItemCount(); k++) uris.add(datos.getClipData().getItemAt(k).getUri());
+        } else if (datos.getData() != null) {
+            uris.add(datos.getData());
+        }
+        new Thread(() -> {
+            TextRecognizer lector = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+            try {
+                JSArray imagenes = new JSArray();
+                for (Uri uri : uris) {
+                    JSObject una = new JSObject();
+                    una.put("lineas", leerImagen(lector, uri));
+                    imagenes.put(una);
+                }
+                JSObject r = new JSObject();
+                r.put("imagenes", imagenes);
+                call.resolve(r);
+            } catch (Throwable e) {
+                call.reject("No pude leer la captura: " + e.getMessage());
+            } finally {
+                lector.close();
+            }
+        }, "uber-ocr").start();
+    }
+
+    /** Lee una imagen por franjas de 2000 px (como Ubi Ubi) y arma las líneas con su posición. */
+    private JSArray leerImagen(TextRecognizer lector, Uri uri) throws Exception {
+        JSArray lineas = new JSArray();
+        BitmapRegionDecoder region;
+        try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+            region = BitmapRegionDecoder.newInstance(in, false);
+        }
+        if (region == null) throw new Exception("imagen no válida");
+        try {
+            int y = 0;
+            while (true) {
+                int fin = Math.min(y + 2000, region.getHeight());
+                Bitmap trozo = region.decodeRegion(new Rect(0, y, region.getWidth(), fin), null);
+                float escala = trozo.getWidth() >= 900 ? 1f : 1080f / trozo.getWidth();
+                Bitmap usar = escala != 1f
+                    ? Bitmap.createScaledBitmap(trozo, 1080, (int) (trozo.getHeight() * escala), true)
+                    : trozo;
+                Text texto = Tasks.await(lector.process(InputImage.fromBitmap(usar, 0)));
+                int desde = y != 0 ? y + 120 : 0;                       // el margen de arriba lo cubre la franja anterior
+                int hasta = fin != region.getHeight() ? fin - 120 : region.getHeight();
+                for (Text.TextBlock bloque : texto.getTextBlocks()) {
+                    for (Text.Line linea : bloque.getLines()) {
+                        Rect caja = linea.getBoundingBox();
+                        if (caja == null) continue;
+                        int centro = y + (int) (caja.centerY() / escala);
+                        if (centro < desde || centro >= hasta) continue;
+                        JSArray palabras = new JSArray();
+                        for (Text.Element el : linea.getElements()) {
+                            Rect c = el.getBoundingBox();
+                            if (c == null) continue;
+                            palabras.put(caja(el.getText(), c, y, escala, esAzul(usar, c)));
+                        }
+                        lineas.put(caja(linea.getText(), caja, y, escala, false, palabras));
+                    }
+                }
+                if (usar != trozo) usar.recycle();
+                trozo.recycle();
+                if (fin == region.getHeight()) break;
+                y = fin - 240;
+            }
+        } finally {
+            region.recycle();
+        }
+        return lineas;
+    }
+
+    private JSObject caja(String texto, Rect c, int y, float escala, boolean azul) throws Exception {
+        return caja(texto, c, y, escala, azul, null);
+    }
+
+    private JSObject caja(String texto, Rect c, int y, float escala, boolean azul, JSArray palabras) throws Exception {
+        JSObject o = new JSObject();
+        o.put("text", texto);
+        o.put("left", (int) (c.left / escala));
+        o.put("top", y + (int) (c.top / escala));
+        o.put("right", (int) (c.right / escala));
+        o.put("bottom", y + (int) (c.bottom / escala));
+        o.put("blue", azul);
+        o.put("words", palabras == null ? new JSArray() : palabras);
+        return o;
+    }
+
+    /** Igual que Ubi Ubi: una palabra es "azul" si más de 8 puntos (mirando de a 2 px) son azules. */
+    private boolean esAzul(Bitmap b, Rect r) {
+        int cuenta = 0;
+        int x0 = Math.max(r.left, 0), x1 = Math.min(r.right, b.getWidth());
+        int y0 = Math.max(r.top, 0), y1 = Math.min(r.bottom, b.getHeight());
+        for (int x = x0; x < x1; x += 2) {
+            for (int yy = y0; yy < y1; yy += 2) {
+                int p = b.getPixel(x, yy);
+                if (Color.blue(p) > 170 && Color.red(p) < 130 && (Color.blue(p) - Color.green(p)) > 60) cuenta++;
+            }
+        }
+        return cuenta > 8;
     }
 }
