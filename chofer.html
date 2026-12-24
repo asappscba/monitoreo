@@ -473,7 +473,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       <div class="tarjeta">
         <span class="eyebrow">Lo que llegó a la base</span>
         <p id="estadoTraccar" role="status" style="margin-top:8px">Cargando…</p>
-        <p class="ayuda">Esto es lo que recibe el sistema, venga de la app o de Traccar. Es lo que se usa para chequear que el pasajero esté cerca del auto.</p>
+        <p class="ayuda" id="ayudaBase">Esto es lo que recibe el sistema, venga de la app o de Traccar. Es lo que se usa para chequear que el pasajero esté cerca del auto.</p>
       </div>
 
       <!-- Solo se ve dentro de la app de Android -->
@@ -493,10 +493,11 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         </div>
         <p id="estadoApp" role="status">Cargando…</p>
         <p id="msgApp" class="msg" role="status"></p>
-        <p class="ayuda">Si activás esto, apagá Traccar Client para que no mande dos veces.</p>
+        <div class="fila"><button id="btnAppCodigo" type="button" class="secundario">Renovar código de seguridad</button></div>
+        <p class="ayuda">El código de seguridad identifica a tu auto en el sistema y la app lo guarda sola; no tenés que copiarlo ni pegarlo. Renovalo si alguna vez creés que se filtró.</p>
       </div>
 
-      <div class="tarjeta">
+      <div class="tarjeta" id="tarjetaTraccar">
         <span class="eyebrow">Respaldo: Traccar Client</span>
         <p class="ayuda" style="margin-top:0">Traccar Client es una app gratis que manda la ubicación de tu auto aunque uses Uber. <strong>El pasajero nunca ve tu ubicación:</strong> solo se usa para chequear que esté cerca del auto.</p>
 
@@ -1109,7 +1110,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       texto = "Activa, pero sin internet: reintenta sola.";
       clase = "mal";
     } else if (i.ultimoCodigo >= 300 || (i.ultimoCodigo > 0 && i.ultimoCodigo < 200)) {
-      texto = "Activa, pero el servidor contestó un error (" + i.ultimoCodigo + "). Probá cambiar el código desde «Conectar Traccar» abajo, o avisame.";
+      texto = "Activa, pero el servidor contestó un error (" + i.ultimoCodigo + "). Probá «Renovar código de seguridad» más abajo, o avisame.";
       clase = "mal";
     } else if (!i.ultimoEnvio) {
       texto = "Activa · esperando la primera ubicación…";
@@ -1138,7 +1139,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (!u) return;
     mensaje("msgApp", "", true);
     const token = await tokenUbic();
-    if (!token) { mensaje("msgApp", "Todavía falta un paso en Supabase: correr el archivo sql/4-traccar.sql.", false); return; }
+    if (!token) { mensaje("msgApp", "Todavía falta un paso en la base de datos. Avisale al administrador.", false); return; }
     $("btnAppActivar").disabled = true;
     try { pintarApp(await u.iniciar({ url: urlTraccar(), token })); }
     catch (e) { mensaje("msgApp", "No se pudo activar: " + ((e && e.message) || e), false); }
@@ -1150,6 +1151,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     const u = ubic();
     if (!u) return;
     $("tarjetaApp").hidden = false;
+    $("tarjetaTraccar").hidden = true;     // dentro de la app no hace falta Traccar
+    $("ayudaBase").textContent = "Esto es lo que recibe el sistema desde tu app. Es lo que se usa para chequear que el pasajero esté cerca del auto.";
     try {
       const i = await u.info();
       pintarVersion(i);
@@ -1179,7 +1182,26 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       const apk = (j.assets || []).find((a) => a.name === "tracking-system.apk");
       if (!m || !apk || !(Number(m[2]) > Number(mia.build))) return;
       versionNueva = { version: m[1], build: m[2], url: apk.browser_download_url };
-      $("avisoAppTexto").textContent = "Tenés la " + mia.version + " (build " + mia.build + ") y ya está la " + m[1] + " (build " + m[2] + ").";
+      const texto = "Tenés la " + mia.version + " (build " + mia.build + ") y ya está la " + m[1] + " (build " + m[2] + ").";
+      $("avisoAppTexto").textContent = texto;
+      // Automático: la baja sola (y se instala sola si Android lo permite). Una vez por build cada media hora,
+      // para no repetir sin fin si algo falla; si no se puede, queda el cartel con el botón.
+      const clave = "ts-auto-" + m[2], ultimo = Number(localStorage.getItem(clave) || 0);
+      if (Date.now() - ultimo > 30 * 60000) {
+        localStorage.setItem(clave, String(Date.now()));
+        try {
+          const r = await u.actualizar({ url: versionNueva.url, automatico: true });
+          if (r && r.descargando) {
+            $("avisoAppTexto").textContent = texto + " La estoy bajando sola; se instala en unos segundos. Si Android te pide confirmar, tocá Actualizar.";
+            $("btnActualizarApp").disabled = true;
+            $("avisoApp").hidden = false;
+            return;
+          }
+          if (r && r.permiso === false) {
+            $("avisoAppTexto").textContent = texto + " Para que se actualice sola, permití una vez que esta app instale actualizaciones: tocá Actualizar ahora.";
+          }
+        } catch (e) { /* app vieja sin actualizar(): queda el botón */ }
+      }
       $("avisoApp").hidden = false;
     } catch (e) { /* sin internet: se vuelve a probar la próxima vez */ }
   }
@@ -1191,7 +1213,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     try {
       const r = await u.actualizar({ url: versionNueva.url });
       if (r && r.permiso === false) { t.textContent = "Primero permití que esta app instale actualizaciones (se abrió esa pantalla) y volvé a tocar Actualizar ahora."; return; }
-      t.textContent = "Bajando la versión nueva… Cuando termine, Android te pide confirmar: tocá Actualizar. Si no se abre solo, tocá el aviso de descarga.";
+      t.textContent = "Bajando la versión nueva… Se instala sola; si Android te pide confirmar, tocá Actualizar. Si no se abre, tocá el aviso de descarga.";
       $("btnActualizarApp").disabled = true;
     } catch (e) {
       // La app instalada todavía no sabe bajarla sola: se abre la descarga en el navegador
@@ -1200,6 +1222,21 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && usuario) buscarActualizacion(); });
 
+  $("btnAppCodigo").addEventListener("click", async () => {
+    const u = ubic(); if (!u) return;
+    if (!confirm("¿Renovar el código de seguridad? La app se actualiza sola con el código nuevo.")) return;
+    $("btnAppCodigo").disabled = true;
+    const { data, error } = await sb.rpc("chofer_nuevo_token");
+    $("btnAppCodigo").disabled = false;
+    if (error || !data) { mensaje("msgApp", enCastellano(error || "no se pudo renovar"), false); return; }
+    tokenUbicCache = data;
+    try {
+      const i = await u.info();
+      if (i.activo) await u.iniciar({ url: urlTraccar(), token: data, silencioso: true });
+    } catch (e) { /* si la app no está activa, usa el código nuevo al activarse */ }
+    mensaje("msgApp", "Listo: la app ya usa el código nuevo.", true);
+    refrescarApp();
+  });
   $("btnAppActivar").addEventListener("click", activarApp);
   $("btnAppDetener").addEventListener("click", async () => {
     const u = ubic(); if (!u) return;

@@ -40,6 +40,9 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- Resultado de instalar una versión nueva de la app -->
+        <receiver android:name=".InstalacionReceiver" android:exported="false" />
+
         <!-- Si el celular se reinicia y la ubicación estaba activada, la vuelve a prender -->
         <receiver android:name=".ArranqueReceiver" android:exported="true">
             <intent-filter>
@@ -62,5 +65,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12 o más: permite actualizar la app sin pedir confirmar (cuando esta misma app instaló la versión anterior) -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 </manifest>
