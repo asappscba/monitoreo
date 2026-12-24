@@ -12,6 +12,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapRegionDecoder;
 import android.graphics.Color;
@@ -70,6 +71,9 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
     }
 )
 public class UbicacionPlugin extends Plugin {
+
+    /** Número de la descarga de la versión nueva (para mostrar el avance). */
+    private static long descargaId = -1;
 
     private boolean tiene(String permiso) {
         return ContextCompat.checkSelfPermission(getContext(), permiso) == PackageManager.PERMISSION_GRANTED;
@@ -239,6 +243,7 @@ public class UbicacionPlugin extends Plugin {
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, "tracking-system-nueva.apk");
             final long id = dm.enqueue(pedido);
+            descargaId = id;
             BroadcastReceiver fin = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context ctx, Intent intent) {
@@ -254,6 +259,28 @@ public class UbicacionPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("no se pudo bajar: " + e.getMessage());
         }
+    }
+
+    /** Avance de la descarga de la versión nueva: estado (ninguna, bajando, listo, fallo), bytes y total. */
+    @PluginMethod
+    public void progresoActualizacion(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("estado", "ninguna");
+        if (descargaId >= 0) {
+            DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+            Cursor cur = dm.query(new DownloadManager.Query().setFilterById(descargaId));
+            try {
+                if (cur != null && cur.moveToFirst()) {
+                    int st = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                    r.put("estado", st == DownloadManager.STATUS_SUCCESSFUL ? "listo" : st == DownloadManager.STATUS_FAILED ? "fallo" : "bajando");
+                    r.put("bytes", cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)));
+                    r.put("total", cur.getLong(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)));
+                }
+            } finally {
+                if (cur != null) cur.close();
+            }
+        }
+        call.resolve(r);
     }
 
     /**
