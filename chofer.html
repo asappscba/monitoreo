@@ -273,6 +273,19 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 .cartel-pie{display:flex;justify-content:center;gap:6mm;padding:6mm 8mm 8mm;font-size:11pt;font-weight:700;letter-spacing:1pt;text-transform:uppercase;color:#334155;border-top:1px solid #cbd5e1}
 .cartel-pie span{display:inline-flex;align-items:center;gap:2mm}
 .cartel-pie span::before{content:"";width:2.2mm;height:2.2mm;border-radius:50%;background:#22c55e}
+
+/* Uber: métricas */
+.uber-dia{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:0;min-height:0;cursor:pointer}
+.uber-dia b{font-size:16px}.uber-dia small{display:block;color:var(--suave);font-size:12.5px;font-weight:400}
+.uber-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 12px}
+.uber-kpi{background:var(--tarjeta-2);border:1px solid var(--borde);border-radius:12px;padding:10px 12px}
+.uber-kpi span{display:block;font-size:11.5px;color:var(--suave);letter-spacing:.4px}
+.uber-kpi b{font-size:18px}
+.uber-kpi.grande{grid-column:1 / -1}.uber-kpi.grande b{font-size:26px}
+.uber-viaje{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:6px 0;border-top:1px solid var(--borde)}
+.uber-viaje:first-child{border-top:0}.uber-viaje span:last-child{color:var(--suave);text-align:right}
+.uber-cancel{color:var(--error)}
+#uberTexto{white-space:pre-wrap;font-size:12px;color:var(--suave);max-height:240px;overflow:auto}
 </style>
 </head>
 <body>
@@ -408,6 +421,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     <div class="cajon-rotulo">Menú</div>
     <a class="item" href="#perfil" data-pantalla="perfil"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span> Perfil</a>
     <a class="item" href="#mapas" data-pantalla="mapas"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span> Mapa</a>
+    <a class="item" href="#uber" data-pantalla="uber"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-7M22 20H2"/></svg></span> Uber</a>
     <a class="item" href="#traccar" data-pantalla="traccar"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="2"/><path d="M12 13v8M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg></span> Ubicación del auto</a>
     <a class="item" href="#qr" data-pantalla="qr"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20.5 14v.01M14 20.5h.01M17.5 20.5h3v-3"/></svg></span> Mi QR</a>
     <a class="item" id="menuConsola" href="#consola" data-pantalla="consola" hidden><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg></span> Consola de choferes</a>
@@ -426,6 +440,40 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         <div id="estilosMapa" class="estilos-mapa"></div>
         <p class="ayuda">Se guarda en este celular. Mismo mapa que Ubi Ubi y Trafic.</p>
         <a class="boton secundario" href="#">Ver el mapa</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Uber: métricas del día (se cargan desde capturas de la app de Uber) -->
+  <section id="pantalla_uber" class="pantalla" hidden>
+    <div class="contenido">
+      <div class="tarjeta">
+        <span class="eyebrow">Cargar captura de Uber</span>
+        <p class="ayuda" style="margin-top:0">Elegí la captura del «Historial de ganancias» o del resumen de un día. La imagen se lee en tu celular, sin internet, y no se guarda: solo se guardan los números.</p>
+        <div class="fila" style="margin-top:12px"><button id="btnUberCargar" type="button">Cargar captura</button></div>
+        <p id="msgUber" class="msg" role="status"></p>
+        <p id="ayudaUberWeb" class="ayuda" hidden>Cargar capturas anda solo en la app de Android (TRACKING SYSTEM). Acá podés ver y borrar lo que ya cargaste.</p>
+      </div>
+      <div id="uberRevisar" class="tarjeta" hidden>
+        <span class="eyebrow">Revisá que coincida con Uber</span>
+        <div id="uberLeido"></div>
+        <div id="uberDiaSinBox" hidden>
+          <label for="uberDiaSin">No encontré la fecha. ¿De qué día es?</label>
+          <input id="uberDiaSin" type="date">
+        </div>
+        <div class="fila" style="margin-top:12px">
+          <button id="btnUberGuardar" type="button">Guardar</button>
+          <button id="btnUberDescartar" type="button" class="secundario">Descartar</button>
+        </div>
+        <p id="msgUberGuardar" class="msg" role="status"></p>
+        <details style="margin-top:10px"><summary class="ayuda">Ver el texto que leyó</summary><pre id="uberTexto"></pre></details>
+      </div>
+      <div id="uberDetalle" class="tarjeta" hidden></div>
+      <div class="tarjeta">
+        <span class="eyebrow">Mis días</span>
+        <ul id="uberDias" class="lista"></ul>
+        <p id="uberVacio" class="ayuda">Todavía no cargaste ninguno.</p>
+        <p id="msgUberDias" class="msg" role="status"></p>
       </div>
     </div>
   </section>
@@ -625,6 +673,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="mapa.js"></script>
+<script src="uber.js"></script>
 <script>
 {
   const $ = (id) => document.getElementById(id);
@@ -721,7 +770,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   }
 
   // ---------- Navegación entre pantallas (con el botón "atrás" del celular) ----------
-  const PANTALLAS = { perfil: "Perfil", mapas: "Mapa", traccar: "Ubicación del auto", qr: "Mi QR", consola: "Consola de choferes" };
+  const PANTALLAS = { perfil: "Perfil", mapas: "Mapa", uber: "Uber", traccar: "Ubicación del auto", qr: "Mi QR", consola: "Consola de choferes" };
   const tiene = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   function abrirCajon() { $("cajon").classList.add("abierto"); $("velo").hidden = false; }
@@ -749,6 +798,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (h === "" || h === "traccar") traerEstado();
     if (h === "traccar") refrescarApp();
     if (h === "mapas") dibujarEstilosMapa();
+    if (h === "uber") cargarUberDias();
   }
   window.addEventListener("hashchange", enrutar);
   $("cajon").addEventListener("click", (e) => { if (e.target.closest("a.item")) cerrarCajon(); });
@@ -1123,6 +1173,194 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       }
     } catch (e) { pluginUbic = null; }
     return pluginUbic;
+  }
+
+
+  // ---------- Uber: métricas del día (capturas leídas con el lector de la app; reglas en uber.js) ----------
+  const DIAS_LIN = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+  const MES_LIN = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const pesos = (n) => n === null || n === undefined ? "—" : "$ " + Math.round(n).toLocaleString("es-AR");
+  const dosDec = (n) => n === null || n === undefined ? "—" : n.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  function diaLindo(iso) {
+    const [a, m, d] = iso.split("-").map(Number);
+    return DIAS_LIN[new Date(Date.UTC(a, m - 1, d)).getUTCDay()] + " " + d + " " + MES_LIN[m - 1];
+  }
+  const horasMin = (min) => Math.floor(min / 60) + " h " + String(min % 60).padStart(2, "0") + " min";
+  const segMin = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min";
+  function elem(tag, clase, texto) { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; }
+  function kpi(titulo, valor, grande) { const k = elem("div", "uber-kpi" + (grande ? " grande" : "")); k.append(elem("span", "", titulo), elem("b", "", valor)); return k; }
+  function lineaViaje(v) {
+    const f = elem("div", "uber-viaje" + (v.cancelado ? " uber-cancel" : ""));
+    f.append(elem("span", "", v.hora + (v.cancelado ? " · cancelado" : " · " + pesos(Number(v.ars)))),
+             elem("span", "", v.cancelado ? "" : segMin(Number(v.segundos)) + " · " + dosDec(Number(v.km)) + " km"));
+    return f;
+  }
+  function errorUber(error) {
+    const m = String((error && error.message) || error || "");
+    if (/relation .*uber_|does not exist|schema cache/i.test(m)) return "Falta correr 8-uber.sql en Supabase (SQL Editor).";
+    return enCastellano(error);
+  }
+
+  let uberLeido = null;                    // lo que se leyó de las capturas, antes de guardar
+  function unirLecturas(lecturas) {
+    const todo = { viajes: [], incentivos: [], resumenes: [] };
+    const visto = new Set();
+    const unico = (arr, clave, destino) => arr.forEach((x) => { const k = clave(x); if (!visto.has(k)) { visto.add(k); destino.push(x); } });
+    for (const l of lecturas) {
+      unico(l.viajes, (v) => ["v", v.dia, v.hora, v.ars, v.cancelado].join("|"), todo.viajes);
+      unico(l.incentivos, (i) => ["i", i.dia, i.hora, i.ars].join("|"), todo.incentivos);
+      l.resumenes.forEach((r) => { const i = todo.resumenes.findIndex((x) => x.dia === r.dia); if (i >= 0 && r.dia) todo.resumenes[i] = r; else todo.resumenes.push(r); });
+    }
+    return todo;
+  }
+  function diaDeLaCarga() { return $("uberDiaSin").value || null; }
+
+  function pintarRevision() {
+    const caja = $("uberLeido"); caja.replaceChildren();
+    const L = uberLeido;
+    const sinDia = L.viajes.some((v) => !v.dia) || L.incentivos.some((i) => !i.dia) || L.resumenes.some((r) => !r.dia);
+    $("uberDiaSinBox").hidden = !sinDia;
+    $("uberDiaSin").hidden = !sinDia;
+    if (sinDia && !$("uberDiaSin").value) $("uberDiaSin").value = UBER.texto(UBER.diaDeUber());
+    const dias = new Map();
+    const lugar = (d) => { const k = d || diaDeLaCarga() || "?"; if (!dias.has(k)) dias.set(k, { viajes: [], inc: [], res: null }); return dias.get(k); };
+    L.viajes.forEach((v) => lugar(v.dia).viajes.push(v));
+    L.incentivos.forEach((i) => lugar(i.dia).inc.push(i));
+    L.resumenes.forEach((r) => { lugar(r.dia).res = r; });
+    for (const [dia, g] of [...dias.entries()].sort()) {
+      const bloque = elem("div", "");
+      bloque.append(elem("span", "eyebrow", dia === "?" ? "Día sin fecha" : diaLindo(dia)));
+      if (g.res) {
+        const k = elem("div", "uber-kpis");
+        k.append(kpi("Ganancias totales", pesos(g.res.total), true), kpi("Tarifa neta", pesos(g.res.neta)), kpi("Incentivos", pesos(g.res.incentivos)),
+                 kpi("Conectado", horasMin(g.res.conectado_min)), kpi("Viajes", String(g.res.viajes)));
+        bloque.append(k);
+      }
+      if (g.viajes.length) {
+        const reales = g.viajes.filter((v) => !v.cancelado);
+        bloque.append(elem("p", "ayuda", reales.length + " viaje" + (reales.length === 1 ? "" : "s") + " · suma " + pesos(reales.reduce((a, v) => a + v.ars, 0)) + (g.viajes.length > reales.length ? " · " + (g.viajes.length - reales.length) + " cancelado(s)" : "")));
+        g.viajes.slice().sort((a, b) => a.hora.localeCompare(b.hora)).forEach((v) => bloque.append(lineaViaje(v)));
+      }
+      g.inc.forEach((i) => bloque.append(elem("p", "ayuda", "Incentivo " + i.hora + ": " + pesos(i.ars))));
+      caja.append(bloque);
+    }
+    $("uberRevisar").hidden = false;
+    $("msgUberGuardar").textContent = "";
+  }
+
+  async function cargarCaptura() {
+    const u = ubic();
+    if (!u) { mensaje("msgUber", "Cargar capturas anda solo en la app de Android.", false); return; }
+    $("btnUberCargar").disabled = true;
+    mensaje("msgUber", "Abriendo la galería…", true);
+    try {
+      const r = await u.leerCaptura();
+      if (r.cancelado || !r.imagenes || !r.imagenes.length) { $("msgUber").textContent = ""; return; }
+      mensaje("msgUber", "Leyendo " + r.imagenes.length + " captura" + (r.imagenes.length === 1 ? "" : "s") + "…", true);
+      await new Promise((ok) => setTimeout(ok, 30));
+      const lecturas = r.imagenes.map((im) => UBER.leer(im.lineas));
+      uberLeido = unirLecturas(lecturas);
+      $("uberTexto").textContent = r.imagenes.map((im) => UBER.legible(im.lineas)).join("\n\n— — —\n\n");
+      if (!uberLeido.viajes.length && !uberLeido.incentivos.length && !uberLeido.resumenes.length) {
+        $("uberRevisar").hidden = true;
+        mensaje("msgUber", "No encontré viajes ni resumen en esa captura. Probá con el «Historial de ganancias» o el resumen del día.", false);
+        return;
+      }
+      $("msgUber").textContent = "";
+      $("uberDiaSin").value = "";
+      pintarRevision();
+    } catch (e) {
+      const falta = /not implemented|UNIMPLEMENTED/i.test(String((e && e.message) || e)) || (e && e.code === "UNIMPLEMENTED");
+      mensaje("msgUber", falta ? "Para cargar capturas hace falta instalar la versión nueva de la app (descargar.html)." : "No pude leer la captura: " + ((e && e.message) || e), false);
+    } finally { $("btnUberCargar").disabled = false; }
+  }
+  $("btnUberCargar").addEventListener("click", cargarCaptura);
+  $("uberDiaSin").addEventListener("change", () => { if (uberLeido) pintarRevision(); });
+  $("btnUberDescartar").addEventListener("click", () => { uberLeido = null; $("uberRevisar").hidden = true; });
+
+  $("btnUberGuardar").addEventListener("click", async () => {
+    if (!uberLeido) return;
+    const L = uberLeido;
+    const fallback = diaDeLaCarga();
+    const poner = (d) => d || fallback;
+    if ((L.viajes.some((v) => !v.dia) || L.incentivos.some((i) => !i.dia) || L.resumenes.some((r) => !r.dia)) && !fallback) {
+      mensaje("msgUberGuardar", "Elegí de qué día es.", false); return;
+    }
+    $("btnUberGuardar").disabled = true;
+    try {
+      const yo = usuario.id;
+      const resumenes = L.resumenes.map((r) => ({ chofer: yo, dia: poner(r.dia), total: r.total, neta: r.neta, incentivos: r.incentivos, conectado_min: r.conectado_min, viajes: r.viajes }));
+      const viajes = L.viajes.map((v) => ({ chofer: yo, dia: poner(v.dia), hora: v.hora, ars: v.ars, segundos: v.segundos, km: v.km, dinamico: v.dinamico, efectivo: v.efectivo, cancelado: v.cancelado }));
+      const incentivos = L.incentivos.map((i) => ({ chofer: yo, dia: poner(i.dia), hora: i.hora, ars: i.ars }));
+      let e;
+      if (resumenes.length) ({ error: e } = await sb.from("uber_dias").upsert(resumenes, { onConflict: "chofer,dia" }));
+      if (!e && viajes.length) ({ error: e } = await sb.from("uber_viajes").upsert(viajes, { onConflict: "chofer,dia,hora,ars,cancelado", ignoreDuplicates: true }));
+      if (!e && incentivos.length) ({ error: e } = await sb.from("uber_incentivos").upsert(incentivos, { onConflict: "chofer,dia,hora,ars", ignoreDuplicates: true }));
+      if (e) { mensaje("msgUberGuardar", errorUber(e), false); return; }
+      uberLeido = null; $("uberRevisar").hidden = true;
+      mensaje("msgUber", "Listo, guardado. Si cargás otra captura que se pisa con ésta, no se duplica nada.", true);
+      cargarUberDias();
+    } finally { $("btnUberGuardar").disabled = false; }
+  });
+
+  async function cargarUberDias() {
+    $("btnUberCargar").hidden = !ubic();
+    $("ayudaUberWeb").hidden = !!ubic();
+    const desde = UBER.texto(new Date(Date.now() - 90 * 86400000));
+    const [dias, viajes] = await Promise.all([
+      sb.from("uber_dias").select("*").gte("dia", desde).order("dia", { ascending: false }),
+      sb.from("uber_viajes").select("dia,ars,cancelado").gte("dia", desde)
+    ]);
+    const lista = $("uberDias"); lista.replaceChildren();
+    const err = dias.error || viajes.error;
+    if (err) { mensaje("msgUberDias", errorUber(err), false); $("uberVacio").hidden = true; return; }
+    $("msgUberDias").textContent = "";
+    const mapa_ = new Map();
+    const dia_ = (d) => { if (!mapa_.has(d)) mapa_.set(d, { res: null, n: 0, suma: 0 }); return mapa_.get(d); };
+    dias.data.forEach((r) => { dia_(r.dia).res = r; });
+    viajes.data.forEach((v) => { if (!v.cancelado) { const g = dia_(v.dia); g.n++; g.suma += Number(v.ars); } });
+    $("uberVacio").hidden = mapa_.size > 0;
+    for (const [d, g] of [...mapa_.entries()].sort().reverse()) {
+      const li = elem("li", "");
+      const b = elem("button", "uber-dia");
+      const izq = elem("span", "");
+      izq.append(elem("b", "", diaLindo(d)), elem("small", "", (g.res && g.res.viajes ? g.res.viajes : g.n) + " viajes" + (g.res ? " · conectado " + horasMin(g.res.conectado_min) : "")));
+      b.append(izq, elem("b", "", pesos(g.res ? Number(g.res.total) : g.suma)));
+      b.addEventListener("click", () => verUberDia(d));
+      li.append(b); lista.append(li);
+    }
+  }
+
+  async function verUberDia(dia) {
+    const caja = $("uberDetalle");
+    const [r, v, inc] = await Promise.all([
+      sb.from("uber_dias").select("*").eq("dia", dia).maybeSingle(),
+      sb.from("uber_viajes").select("*").eq("dia", dia).order("hora"),
+      sb.from("uber_incentivos").select("*").eq("dia", dia).order("hora")
+    ]);
+    if (r.error || v.error || inc.error) { mensaje("msgUberDias", errorUber(r.error || v.error || inc.error), false); return; }
+    const m = UBER.metricas(v.data, r.data);
+    caja.replaceChildren(elem("span", "eyebrow", diaLindo(dia)));
+    const k = elem("div", "uber-kpis");
+    k.append(kpi("Total del día", pesos(m.total), true), kpi("Suma de los viajes", pesos(m.suma)), kpi("Promedio por viaje", pesos(m.promedio)),
+             kpi("Por hora conectado", pesos(m.porHora)), kpi("Por km con pasajero", pesos(m.porKm)),
+             kpi("Km con pasajero", dosDec(m.km) + " km"), kpi("Incentivos", pesos(m.incentivos)), kpi("Cancelados", String(m.cancelados)));
+    caja.append(k);
+    if (m.conectadoMin) caja.append(elem("p", "ayuda", "Conectado " + horasMin(m.conectadoMin) + " · " + m.cantidad + " viajes"));
+    v.data.forEach((x) => caja.append(lineaViaje(x)));
+    inc.data.forEach((i) => caja.append(elem("p", "ayuda", "Incentivo " + i.hora + ": " + pesos(Number(i.ars)))));
+    const borrar = elem("button", "secundario", "Borrar este día");
+    borrar.type = "button"; borrar.style.marginTop = "12px";
+    borrar.addEventListener("click", async () => {
+      if (!confirm("¿Borrar lo de Uber de este día? No se puede deshacer.")) return;
+      const res = await Promise.all(["uber_dias", "uber_viajes", "uber_incentivos"].map((t) => sb.from(t).delete().eq("dia", dia)));
+      const e = res.map((x) => x.error).find(Boolean);
+      if (e) { mensaje("msgUberDias", errorUber(e), false); return; }
+      caja.hidden = true; cargarUberDias();
+    });
+    caja.append(borrar);
+    caja.hidden = false;
+    caja.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   let tokenUbicCache = null;
