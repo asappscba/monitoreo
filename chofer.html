@@ -427,6 +427,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       <div class="progreso sin" id="bajandoBarraCaja"><i id="bajandoBarra"></i></div>
       <p id="bajandoTexto">Esto puede tardar un ratito.</p>
       <p class="stop">No toques nada: se instala sola y la app se vuelve a abrir.</p>
+      <button id="bajandoManual" type="button" hidden>Instalar a mano</button>
       <button id="bajandoCerrar" type="button" class="secundario" hidden>Cerrar</button>
     </div>
   </div>
@@ -1487,11 +1488,18 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   // ---------- Cartel grande "Bajando la app" (tapa la pantalla para que no se toquen otros botones) ----------
   let relojBajando = null;
   function ocultarBajando() { clearInterval(relojBajando); relojBajando = null; $("cartelBajando").hidden = true; }
+  // Botón de salida si la instalación no arranca sola: con la app nueva vuelve a abrir el instalador de Android;
+  // con una app vieja (sin ese método) baja el archivo con el navegador, que siempre anda.
+  function botonManual() {
+    const u = ubic();
+    $("bajandoManual").textContent = u && u.instalarAMano ? "Instalar a mano" : "Bajarla con el navegador";
+    $("bajandoManual").hidden = false;
+  }
   function mostrarBajando() {
     const u = ubic(); const t0 = Date.now(); let ultimoEstado = "bajando", desdeListo = 0;
     $("avisoApp").hidden = true;
     $("cartelBajando").hidden = false;
-    $("bajandoCerrar").hidden = true;
+    $("bajandoCerrar").hidden = true; $("bajandoManual").hidden = true;
     $("bajandoTitulo").textContent = "Bajando la app nueva";
     $("bajandoPct").textContent = "…";
     $("bajandoBarraCaja").classList.add("sin"); $("bajandoBarra").style.width = "";
@@ -1513,7 +1521,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         $("bajandoTitulo").textContent = "Instalando…";
         $("bajandoPct").textContent = "100%";
         $("bajandoBarraCaja").classList.remove("sin"); $("bajandoBarra").style.width = "100%";
-        $("bajandoTexto").textContent = "Si Android te pide confirmar, tocá Actualizar.";
+        $("bajandoTexto").textContent = "Se abre la pantalla de Android: tocá Actualizar.";
+        if (Date.now() - desdeListo > 12000) botonManual();                     // pasaron unos segundos y no se abrió
         if (Date.now() - desdeListo > 45000) $("bajandoCerrar").hidden = false;   // por si se trabó
       } else if (p && p.total > 0) {
         const pct = Math.min(99, Math.round(100 * p.bytes / p.total));
@@ -1523,10 +1532,16 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       } else {
         $("bajandoPct").textContent = seg + " s";                     // app sin medidor de avance: al menos se ve que sigue
       }
+      if (!(p && p.estado) && seg > 25) botonManual();                 // app vieja sin medidor: si tarda, se ofrece el navegador
       if (seg > 180) $("bajandoCerrar").hidden = false;                // nunca queda tapada para siempre
     }, 1000);
   }
   $("bajandoCerrar").addEventListener("click", ocultarBajando);
+  $("bajandoManual").addEventListener("click", async () => {
+    const u = ubic();
+    if (u && u.instalarAMano) { try { await u.instalarAMano(); return; } catch (e) { /* sigue al navegador */ } }
+    if (versionNueva) location.href = versionNueva.url;
+  });
 
   // El cartel tiene dos formas: "sola" (la app ya la está bajando, no hay nada para apretar) y "manual" (hay que tocar el botón)
   function formaAviso(sola) {
