@@ -112,7 +112,6 @@ body.en-pantalla .barra .titulo::before{display:none}
 #mapaVista{position:fixed;inset:0;z-index:0;isolation:isolate}
 #mapa{position:absolute;inset:0;background:#dfe6ee}
 [data-tema=oscuro] #mapa{background:#0d1727}
-[data-tema=oscuro] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.8)}
 .leaflet-top.leaflet-right{top:calc(var(--alto-barra) + env(safe-area-inset-top))}
 .leaflet-control-attribution{font-size:10px;background:var(--vidrio)!important;color:var(--suave)!important;border-bottom-left-radius:8px}
 .leaflet-control-attribution a{color:var(--suave)!important}
@@ -210,6 +209,13 @@ body.en-pantalla .barra .titulo::before{display:none}
 .rejilla button.elegido{border-color:var(--acento)}
 .rejilla button svg{width:100%;height:100%;display:block}
 
+/* ---------- Estilo del mapa ---------- */
+.estilos-mapa{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.estilo-mapa{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border-radius:14px;border:1px solid var(--borde);background:var(--tarjeta-2);color:var(--texto);font:inherit;cursor:pointer}
+.estilo-mapa[aria-pressed=true]{border-color:var(--acento);box-shadow:0 0 0 1px var(--acento) inset}
+.estilo-mapa .muestra{flex:none;width:38px;height:38px;border-radius:10px;border:1px solid rgba(0,0,0,.25)}
+.estilo-mapa .txt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;white-space:normal}
+.estilo-mapa small{color:var(--suave);font-size:12.5px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
 /* ---------- Conectar Traccar ---------- */
 ol.pasos{margin:14px 0 0;padding:0;list-style:none;counter-reset:paso}
 ol.pasos li{position:relative;margin:0;padding:0 0 16px 42px;counter-increment:paso}
@@ -414,6 +420,11 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   <!-- Perfil -->
   <section id="pantalla_perfil" class="pantalla" hidden>
     <div class="contenido">
+      <div class="tarjeta">
+        <span class="eyebrow">Estilo del mapa</span>
+        <div id="estilosMapa" class="estilos-mapa"></div>
+        <p class="ayuda">Se guarda en este celular. Mismo mapa que Ubi Ubi y Trafic.</p>
+      </div>
       <div id="perfilLectura" class="tarjeta centrado">
         <div class="av-wrap">
           <div class="avatar grande" id="avPerfil"></div>
@@ -606,6 +617,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="mapa.js"></script>
 <script>
 {
   const $ = (id) => document.getElementById(id);
@@ -642,6 +654,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   function aplicarTema(t) {
     document.documentElement.dataset.tema = t;
     try { localStorage.setItem("tema", t); } catch (e) {}
+    if (window.alCambiarTema) window.alCambiarTema(t);
     const m = document.querySelector("meta[name=theme-color]");
     if (m) m.content = t === "claro" ? "#eef2f7" : "#0a1220";
     iconosDelSistema(t);
@@ -728,6 +741,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (h === "consola") cargarConsola();
     if (h === "" || h === "traccar") traerEstado();
     if (h === "traccar") refrescarApp();
+    if (h === "perfil") dibujarEstilosMapa();
   }
   window.addEventListener("hashchange", enrutar);
   $("cajon").addEventListener("click", (e) => { if (e.target.closest("a.item")) cerrarCajon(); });
@@ -740,12 +754,40 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     $("avisoMapa").hidden = !texto;
   }
 
+  // Estilo del mapa que eligió el chofer (se recuerda en este aparato) y modo claro/oscuro actual
+  function estiloMapa() { try { return MAPA.buscar(localStorage.getItem("estiloMapa")).id; } catch (e) { return "calles"; } }
+  function esOscuro() { return document.documentElement.dataset.tema !== "claro"; }
+  function ponerFondo() { if (mapa && window.MAPA) MAPA.poner(L, mapa, estiloMapa(), esOscuro()); }
+  window.alCambiarTema = (t) => { if (mapa && window.MAPA) MAPA.filtro(mapa, estiloMapa(), t !== "claro"); };
+
+  // Selector "Estilo del mapa" (en Perfil)
+  function dibujarEstilosMapa() {
+    const caja = $("estilosMapa");
+    if (!caja || !window.MAPA) return;
+    const actual = estiloMapa();
+    caja.innerHTML = "";
+    MAPA.estilos.forEach((e) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "estilo-mapa"; b.dataset.estilo = e.id;
+      b.setAttribute("aria-pressed", e.id === actual ? "true" : "false");
+      b.innerHTML = '<span class="muestra" style="background:' + e.muestra + '"></span><span class="txt"><strong></strong><small></small></span>';
+      b.querySelector("strong").textContent = e.nombre;
+      b.querySelector("small").textContent = e.nota;
+      b.addEventListener("click", () => {
+        try { localStorage.setItem("estiloMapa", e.id); } catch (x) {}
+        ponerFondo();
+        dibujarEstilosMapa();
+      });
+      caja.appendChild(b);
+    });
+  }
+
   function iniciarMapa() {
     if (mapa) { setTimeout(() => mapa.invalidateSize(), 60); return; }
     if (!window.L) { avisoMapa("No se pudo cargar el mapa. Revisá internet y recargá."); return; }
     mapa = L.map("mapa", { zoomControl: false, attributionControl: false }).setView([-31.4201, -64.1888], 15);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(mapa);
-    L.control.attribution({ position: "topright", prefix: false }).addAttribution("&copy; OpenStreetMap").addTo(mapa);
+    L.control.attribution({ position: "topright", prefix: false }).addTo(mapa);
+    ponerFondo();
     mapa.on("dragstart", () => { seguir = false; $("btnCentrar").hidden = false; });
   }
 

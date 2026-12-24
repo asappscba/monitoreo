@@ -47,7 +47,6 @@ header p{margin:3px 0 0;font-size:12px;line-height:1.3;color:var(--acento);font-
 #cuenta b{display:block;font:700 22px/1.1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:0;color:var(--texto);font-variant-numeric:tabular-nums;margin-top:2px}
 
 #mapa{position:absolute;inset:0;background:#0d1727}
-#mapa .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.8)}
 .leaflet-control-attribution{font-size:10px;background:var(--vidrio)!important;color:var(--suave)!important;border-top-left-radius:8px}
 .leaflet-control-attribution a{color:var(--suave)!important}
 
@@ -126,7 +125,6 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     --acento:#16a34a; --acento-suave:rgba(22,163,74,.12); --alerta:#d97706; --error:#dc2626;
   }
   #mapa{background:#dfe6ee}
-  #mapa .leaflet-tile-pane{filter:none}
   .vidrio{box-shadow:0 8px 24px rgba(15,27,45,.14)}
   .control.c-escuchar .ico{color:#2563eb}
   button{color:#fff}
@@ -201,6 +199,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="mapa.js"></script>
 <script>
 {
   // ==========================================================
@@ -332,10 +331,11 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     mostrar("vistaMapa");
     if (!mapa) {
       mapa = L.map("mapa", { zoomControl: false }).setView([lat, lng], 17);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap · v" + (CONFIG.VERSION || "?")
-      }).addTo(mapa);
+      // Mismo mapa que Ubi Ubi y Trafic ("Calles"); claro u oscuro según el modo del celular
+      const modoOscuro = matchMedia("(prefers-color-scheme: dark)");
+      MAPA.poner(L, mapa, "calles", modoOscuro.matches, "v" + (CONFIG.VERSION || "?"));
+      const alCambiarModo = () => MAPA.filtro(mapa, "calles", modoOscuro.matches);
+      if (modoOscuro.addEventListener) modoOscuro.addEventListener("change", alCambiarModo);
       circulo = L.circle([lat, lng], { radius: precision, color: "#22c55e", weight: 1, fillOpacity: 0.12 }).addTo(mapa);
       // El vehículo: un círculo verde con un autito adentro y una onda que late
       const icono = L.divIcon({
