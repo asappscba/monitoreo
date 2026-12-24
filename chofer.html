@@ -406,8 +406,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       <div><strong id="menuNombre">Chofer</strong><small id="menuEmail"></small><span class="insignia">Cuenta activa</span></div>
     </div>
     <div class="cajon-rotulo">Menú</div>
-    <a class="item" href="#" data-pantalla=""><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span> Mapa</a>
     <a class="item" href="#perfil" data-pantalla="perfil"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span> Perfil</a>
+    <a class="item" href="#mapas" data-pantalla="mapas"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span> Mapa</a>
     <a class="item" href="#traccar" data-pantalla="traccar"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="2"/><path d="M12 13v8M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg></span> Ubicación del auto</a>
     <a class="item" href="#qr" data-pantalla="qr"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20.5 14v.01M14 20.5h.01M17.5 20.5h3v-3"/></svg></span> Mi QR</a>
     <a class="item" id="menuConsola" href="#consola" data-pantalla="consola" hidden><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg></span> Consola de choferes</a>
@@ -418,13 +418,20 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   </nav>
 
   <!-- Perfil -->
-  <section id="pantalla_perfil" class="pantalla" hidden>
+  <!-- Mapa: estilo del mapa (acá van también los demás ajustes del mapa) -->
+  <section id="pantalla_mapas" class="pantalla" hidden>
     <div class="contenido">
       <div class="tarjeta">
         <span class="eyebrow">Estilo del mapa</span>
         <div id="estilosMapa" class="estilos-mapa"></div>
         <p class="ayuda">Se guarda en este celular. Mismo mapa que Ubi Ubi y Trafic.</p>
+        <a class="boton secundario" href="#">Ver el mapa</a>
       </div>
+    </div>
+  </section>
+
+  <section id="pantalla_perfil" class="pantalla" hidden>
+    <div class="contenido">
       <div id="perfilLectura" class="tarjeta centrado">
         <div class="av-wrap">
           <div class="avatar grande" id="avPerfil"></div>
@@ -714,7 +721,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   }
 
   // ---------- Navegación entre pantallas (con el botón "atrás" del celular) ----------
-  const PANTALLAS = { perfil: "Perfil", traccar: "Ubicación del auto", qr: "Mi QR", consola: "Consola de choferes" };
+  const PANTALLAS = { perfil: "Perfil", mapas: "Mapa", traccar: "Ubicación del auto", qr: "Mi QR", consola: "Consola de choferes" };
   const tiene = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   function abrirCajon() { $("cajon").classList.add("abierto"); $("velo").hidden = false; }
@@ -741,13 +748,14 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (h === "consola") cargarConsola();
     if (h === "" || h === "traccar") traerEstado();
     if (h === "traccar") refrescarApp();
-    if (h === "perfil") dibujarEstilosMapa();
+    if (h === "mapas") dibujarEstilosMapa();
   }
   window.addEventListener("hashchange", enrutar);
   $("cajon").addEventListener("click", (e) => { if (e.target.closest("a.item")) cerrarCajon(); });
 
   // ---------- El mapa (tu ubicación, a pantalla completa) ----------
   let mapa = null, marcador = null, circulo = null, seguir = true, vigiaGPS = null;
+  const animacion = {};   // movimiento suave del punto (ver mapa.js)
 
   function avisoMapa(texto) {
     $("avisoMapa").textContent = texto;
@@ -785,7 +793,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   function iniciarMapa() {
     if (mapa) { setTimeout(() => mapa.invalidateSize(), 60); return; }
     if (!window.L) { avisoMapa("No se pudo cargar el mapa. Revisá internet y recargá."); return; }
-    mapa = L.map("mapa", { zoomControl: false, attributionControl: false }).setView([-31.4201, -64.1888], 15);
+    mapa = L.map("mapa", Object.assign({ attributionControl: false }, window.MAPA ? MAPA.opciones : { zoomControl: false })).setView([-31.4201, -64.1888], 15);
     L.control.attribution({ position: "topright", prefix: false }).addTo(mapa);
     ponerFondo();
     mapa.on("dragstart", () => { seguir = false; $("btnCentrar").hidden = false; });
@@ -811,9 +819,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       marcador = L.marker(ll, { icon: icono, keyboard: false, interactive: false }).addTo(mapa);
       mapa.setView(ll, 17);
     } else {
-      marcador.setLatLng(ll);
-      circulo.setLatLng(ll).setRadius(precision);
-      if (seguir) mapa.panTo(ll);
+      MAPA.mover(mapa, marcador, circulo, ll, precision, () => seguir, animacion);
     }
   }
   function errorGPS(err) {

@@ -219,6 +219,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   const CLAVE = CHOFER ? "inicioViaje_" + CHOFER : "inicioViaje";
   const $ = (id) => document.getElementById(id);
   let mapa = null, punto = null, circulo = null, seguimiento = null, reloj = null;
+  const animacion = {};   // movimiento suave del punto (ver mapa.js)
 
   // Conexión con Supabase (se crea una sola vez; la usan los minutos y la verificación)
   let sb = null;
@@ -313,7 +314,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     clearTimeout(reloj);
     clearInterval(relojVerif);
     relojVerif = null;
-    if (mapa) { mapa.remove(); mapa = null; }    // se cierra el mapa
+    if (mapa) { if (animacion.raf) cancelAnimationFrame(animacion.raf); mapa.remove(); mapa = null; }    // se cierra el mapa
     mostrar("vistaFin");
   }
 
@@ -330,7 +331,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     const precision = pos.coords.accuracy || 30;
     mostrar("vistaMapa");
     if (!mapa) {
-      mapa = L.map("mapa", { zoomControl: false }).setView([lat, lng], 17);
+      mapa = L.map("mapa", MAPA.opciones).setView([lat, lng], 17);
       // Mismo mapa que Ubi Ubi y Trafic ("Calles"); claro u oscuro según el modo del celular
       const modoOscuro = matchMedia("(prefers-color-scheme: dark)");
       MAPA.poner(L, mapa, "calles", modoOscuro.matches, "v" + (CONFIG.VERSION || "?"));
@@ -344,9 +345,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       });
       punto = L.marker([lat, lng], { icon: icono, keyboard: false, interactive: false }).addTo(mapa);
     } else {
-      punto.setLatLng([lat, lng]);
-      circulo.setLatLng([lat, lng]).setRadius(precision);
-      mapa.panTo([lat, lng]);
+      MAPA.mover(mapa, punto, circulo, [lat, lng], precision, true, animacion);
     }
     $("coords").textContent = "Lat " + lat.toFixed(5) + " · Long " + lng.toFixed(5);
     $("hora").textContent = "Actualizado " + new Date().toLocaleTimeString("es-AR", { hourCycle: "h23" });
@@ -433,7 +432,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
       try { localStorage.removeItem(CLAVE); } catch (e) {}
       history.replaceState(null, "", location.pathname + location.search);
     }
-    if (mapa) { mapa.remove(); mapa = null; }
+    if (mapa) { if (animacion.raf) cancelAnimationFrame(animacion.raf); mapa.remove(); mapa = null; }
     if (CHOFER_INACTIVO) { mostrar("vistaInactivo"); return; }
     empezarMapa();
   }

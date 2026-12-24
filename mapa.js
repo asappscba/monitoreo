@@ -35,5 +35,37 @@ window.MAPA = (function () {
     var e = buscar(id);
     mapa.getPane("tilePane").style.filter = oscuro ? e.oscuro : e.claro;
   }
-  return { estilos: estilos, buscar: buscar, poner: poner, filtro: filtro };
+
+  // Opciones para que el mapa de Leaflet se mueva con más fluidez: carga mosaicos mientras se arrastra
+  // (no recién al soltar) y guarda más alrededor, así quedan menos huecos en blanco.
+  var opciones = { zoomControl: false, updateWhenIdle: false, keepBuffer: 4, inertiaDeceleration: 2500, zoomAnimationThreshold: 6 };
+
+  // Mueve el punto (y el círculo de precisión) suavemente hasta la posición nueva, durante 1 segundo,
+  // cuadro por cuadro, igual que Ubi Ubi. Si `seguir`, la cámara va acompañando el movimiento.
+  // `marca` guarda el estado de la animación entre una posición y la siguiente.
+  var DURACION = 1000, SALTO_GRANDE = 300;   // ms; metros (más que eso se salta de una)
+  function mover(mapa, marcador, circulo, destino, precision, seguir, marca) {
+    var a = marcador.getLatLng(), b = L.latLng(destino[0], destino[1]);
+    if (marca.raf) cancelAnimationFrame(marca.raf);
+    circulo.setRadius(precision);
+    if (a.distanceTo(b) < 1) { return; }
+    var sinAnimar = a.distanceTo(b) > SALTO_GRANDE || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    // `seguir` puede ser true/false o una función (para leer el valor actual en cada cuadro)
+    var sigue = typeof seguir === "function" ? seguir : function () { return seguir; };
+    function poner(p) {
+      if (!mapa._loaded) return;            // el mapa se cerró mientras se deslizaba
+      marcador.setLatLng(p); circulo.setLatLng(p);
+      if (sigue()) mapa.setView(p, mapa.getZoom(), { animate: false });
+    }
+    if (sinAnimar) { poner(b); return; }
+    var t0 = null;
+    function paso(ahora) {
+      if (t0 === null) t0 = ahora;
+      var t = Math.min(1, (ahora - t0) / DURACION);
+      poner(L.latLng(a.lat + (b.lat - a.lat) * t, a.lng + (b.lng - a.lng) * t));
+      marca.raf = t < 1 ? requestAnimationFrame(paso) : 0;
+    }
+    marca.raf = requestAnimationFrame(paso);
+  }
+  return { estilos: estilos, buscar: buscar, poner: poner, filtro: filtro, opciones: opciones, mover: mover };
 })();
