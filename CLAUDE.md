@@ -27,6 +27,7 @@ Cristian, chofer de Uber que está aprendiendo a programar. Habla español riopl
 - `sql/`: los scripts para correr en Supabase, en orden (`1-base.sql`, `2-registro.sql`, `3-cercania.sql`, `4-traccar.sql`, `5-panel.sql`, `6-vigencia.sql`, `7-autoaprobar.sql`, `8-uber.sql`, `9-combustible.sql`, `10-recorridos.sql`). Del 1 al 10 ya están corridos y la función `ubicacion` ya está pegada en Supabase. Si se vuelve a correr el 2 o el 3, correr el 5, el 6 y el 7 después (los pisan); si se vuelve a correr el 5, correr el 6 después. El 2 pisa la función `crear_chofer` que el 7 reemplaza.
 
 ## Base de datos (Supabase)
+- **Conector de Supabase: ya está funcionando** (Cristian lo conectó en su cuenta de Claude). Con él se puede mirar la base y correr los SQL sin copiar y pegar. Proyecto "monitoreo": `jndkxthwcihmsxdqqhei` (en la cuenta hay otros proyectos: no tocarlos). Antes de cambiar algo (crear, modificar o borrar), contarle a Cristian qué se va a correr y esperar su ok; mirar sin cambiar no hace falta avisarlo. El SQL que se corra igual se guarda como archivo en `sql/`. Si la charla no tiene el conector, se hace como antes: Cristian lo pega en el SQL Editor.
 - Tabla `public.choferes`: id (= auth.users.id), nombre, minutos, celular, estado (`pendiente` | `activo` | `baja`), creado. RLS activado: cada chofer solo ve y cambia su fila.
 - Tabla `public.admins`: ids de los administradores. Sin acceso desde afuera.
 - Trigger `al_crear_usuario` en auth.users: crea la fila del chofer en estado pendiente.
@@ -47,7 +48,7 @@ Cristian, chofer de Uber que está aprendiendo a programar. Habla español riopl
 - En el código va SOLO la clave pública (publishable). Nunca la secret / service_role, ni la contraseña de la base de datos. Si Cristian pega una de esas en el chat, avisale que la cambie.
 - El pasajero nunca ve la ubicación del chofer, ni su nombre, celular o email. La posición del auto vive solo en la base y solo sale como `cerca`/`lejos`.
 - La seguridad está en la base de datos (RLS y funciones), no en esconder botones en la página.
-- Un cambio en la base de datos va como un archivo nuevo en `sql/` (por ejemplo `3-patente.sql`), que se pueda correr más de una vez sin romper nada y que no borre datos. Cristian lo copia y lo pega en Supabase > **SQL Editor** > **Run**. Explicale cuándo hacerlo.
+- Un cambio en la base de datos va como un archivo nuevo en `sql/` (por ejemplo `3-patente.sql`), que se pueda correr más de una vez sin romper nada y que no borre datos. Se corre con el conector de Supabase (con el ok de Cristian); si no está, Cristian lo copia y lo pega en Supabase > **SQL Editor** > **Run** y hay que explicarle cuándo hacerlo.
 
 ## Ideas pendientes
 - **Métricas de Uber** (fase 1 HECHA, falta probarla con capturas reales): pantalla `#uber`, `uber.js`, `sql/8-uber.sql` y método `leerCaptura` del plugin (app 1.6.0). Vista Día/Semana HECHA (web 2.9.0). Combustible, km de la jornada y km en vacío HECHOS en web 2.10.0 y app 1.7.0 (`9-combustible.sql` ya corrido, falta probarlos manejando; varios autos con nombre/patente como en Ubi Ubi: sin hacer). Pendiente para las próximas fases: importar lo que ya tiene Ubi Ubi (los datos viven solo en su teléfono; hace falta una exportación), compartir una captura desde la galería hacia la app. Ubi Ubi NO se toca hasta que Cristian confirme que acá anda todo bien.
