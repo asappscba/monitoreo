@@ -1603,6 +1603,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   }
 
   // km de la jornada de un día: con capturas y recorridos, solo lo hecho en horario de Uber
+  // Si el GPS sumó menos que los km con pasajero, ese día quedó incompleto y no sirve como km de la jornada
+  const kmCompletos = (kj, kmPasajero) => kj !== null && kj >= kmPasajero ? kj : null;
   function kmDeJornada(d, kmGps) {
     if (d.conUber && (d.lista.length || d.kmParticular > 0)) return d.km > 0 ? d.km : null;
     return kmGps > 0 ? kmGps : (d.km > 0 ? d.km : null);
@@ -1735,7 +1737,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     for (let i = 0; i < 7; i++) {
       const dia = sumaDias(lun, i), r = resumen.get(dia) || null, m = UBER.metricas(porDia.get(dia) || [], r);
       const n = r && r.viajes ? r.viajes : m.cantidad;
-      const kj = kmDeJornada(REC.delDia(dia, porDia.get(dia), recs), kmDia.get(dia));
+      const kj = kmCompletos(kmDeJornada(REC.delDia(dia, porDia.get(dia), recs), kmDia.get(dia)), m.km);
       nViajes += n; ganancia += m.total; conectado += m.conectadoMin; incentivos += m.incentivos;
       kmTabla += kj !== null ? kj : m.km;
       if (kj !== null) { kmJ += kj; kmPasConGps += m.km; gananciaConGps += m.total; }
@@ -1789,9 +1791,10 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     $("msgUberDias").textContent = "";
     caja.replaceChildren(); extra.replaceChildren();
     const cargas = sinError(cg), filaKm = sinError(km)[0];
-    const rec = REC.delDia(dia, v.data, recs), kj = kmDeJornada(rec, filaKm ? Number(filaKm.km) : 0);
+    const rec = REC.delDia(dia, v.data, recs), kmGps = kmDeJornada(rec, filaKm ? Number(filaKm.km) : 0);
+    const kj = kmCompletos(kmGps, UBER.metricas(v.data, r.data).km);
     pintarRecorridos(rec, v.data, dia);
-    if (!r.data && !v.data.length && !inc.data.length && !cargas.length && kj === null && !rec.lista.length && rec.kmParticular < 0.1) { caja.append(elem("p", "ayuda", "No hay nada cargado este día.")); return; }
+    if (!r.data && !v.data.length && !inc.data.length && !cargas.length && kmGps === null && !rec.lista.length && rec.kmParticular < 0.1) { caja.append(elem("p", "ayuda", "No hay nada cargado este día.")); return; }
     if (!r.data && !v.data.length && !inc.data.length) caja.append(elem("p", "ayuda", "Todavía no cargaste capturas de Uber de este día."));
     const m = UBER.metricas(v.data, r.data);
     if (r.data || v.data.length || inc.data.length) {
@@ -1804,6 +1807,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     } else if (kj !== null) {
       const k = elem("div", "uber-kpis"); k.append(kpi("Km de la jornada", dosDec(kj) + " km", true)); caja.append(k);
     }
+    if (kmGps !== null && kj === null) caja.append(elem("p", "ayuda", "El GPS registró solo " + dosDec(kmGps) + " km, menos que los km con pasajero: ese día quedó incompleto y no lo cuento como jornada."));
     if (m.conectadoMin) caja.append(elem("p", "ayuda", "Conectado " + horasMin(m.conectadoMin) + " · " + m.cantidad + " viajes"));
     v.data.forEach((x) => caja.append(lineaViaje(x)));
     inc.data.forEach((i) => caja.append(elem("p", "ayuda", "Incentivo " + i.hora + ": " + pesos(Number(i.ars)))));
