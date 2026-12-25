@@ -435,6 +435,7 @@ public class UbicacionPlugin extends Plugin {
                 for (Uri uri : uris) {
                     JSObject una = new JSObject();
                     una.put("lineas", leerImagen(lector, uri));
+                    una.put("miniatura", miniatura(uri));
                     imagenes.put(una);
                 }
                 JSObject r = new JSObject();
@@ -446,6 +447,31 @@ public class UbicacionPlugin extends Plugin {
                 lector.close();
             }
         }, "uber-ocr").start();
+    }
+
+    /** Copia chica de la imagen (JPG en base64) para mostrar cuál no tenía datos. "" si no se puede. */
+    private String miniatura(Uri uri) {
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+                android.graphics.BitmapFactory.decodeStream(in, null, o);
+            }
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = 1;
+            while (o.outWidth / (o.inSampleSize * 2) >= 360) o.inSampleSize *= 2;
+            Bitmap b;
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+                b = android.graphics.BitmapFactory.decodeStream(in, null, o);
+            }
+            if (b == null) return "";
+            java.io.ByteArrayOutputStream sale = new java.io.ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.JPEG, 70, sale);
+            b.recycle();
+            return android.util.Base64.encodeToString(sale.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (Throwable e) {
+            return "";
+        }
     }
 
     /** Lee una imagen por franjas de 2000 px (como Ubi Ubi) y arma las líneas con su posición. */
