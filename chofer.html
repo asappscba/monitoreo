@@ -120,7 +120,14 @@ body.en-pantalla .barra .titulo::before{display:none}
 /* Marcador de tu auto en el mapa */
 .marcador-auto{position:relative}
 .marcador-auto .disco{position:absolute;inset:4px;border-radius:50%;background:#22c55e;border:3px solid #fff;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.4)}
-.marcador-auto svg{width:20px;height:20px;fill:none;stroke:#04210d;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.marcador-auto .disco svg{width:20px;height:20px;fill:none;stroke:#04210d;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.marcador-auto .giro{position:absolute;inset:0;display:grid;place-items:center;transition:transform .6s ease;filter:drop-shadow(0 3px 5px rgba(0,0,0,.45))}
+.marcador-auto .giro svg{width:40px;height:40px}
+#mapa .marcador-auto .giro svg{transform:scale(1.3)}
+.punteros{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.punteros button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;font-size:13px;background:var(--vidrio);color:inherit;border:1px solid var(--borde)}
+.punteros button[aria-pressed="true"]{border:2px solid #22c55e}
+.punteros .vista{width:44px;height:44px;position:relative;display:block}
 .marcador-auto .onda{position:absolute;inset:0;border-radius:50%;background:rgba(34,197,94,.35);animation:onda 2s ease-out infinite}
 @keyframes onda{0%{transform:scale(.6);opacity:1}100%{transform:scale(2.2);opacity:0}}
 @media (prefers-reduced-motion:reduce){.marcador-auto .onda{animation:none;opacity:.4}}
@@ -486,6 +493,12 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         <span class="eyebrow">Estilo del mapa</span>
         <div id="estilosMapa" class="estilos-mapa"></div>
         <p class="ayuda">Se guarda en este celular. Mismo mapa que Ubi Ubi y Trafic.</p>
+        <a class="boton secundario" href="#">Ver el mapa</a>
+      </div>
+      <div class="tarjeta">
+        <span class="eyebrow">Tu puntero</span>
+        <div id="punterosMapa" class="punteros"></div>
+        <p class="ayuda">Así te ves en tu mapa. La flecha y el auto giran hacia donde vas.</p>
         <a class="boton secundario" href="#">Ver el mapa</a>
       </div>
     </div>
@@ -880,7 +893,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (h === "consola") cargarConsola();
     if (h === "" || h === "traccar") traerEstado();
     if (h === "traccar") refrescarApp();
-    if (h === "mapas") dibujarEstilosMapa();
+    if (h === "mapas") { dibujarEstilosMapa(); dibujarPunteros(); }
     if (h === "uber") cargarUberDias();
   }
   window.addEventListener("hashchange", enrutar);
@@ -923,6 +936,53 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     });
   }
 
+  // Puntero del chofer: se elige en Mapa y se recuerda en este celular
+  const PUNTEROS = {
+    redondo: { nombre: "Redondo", html: '<span class="onda"></span><span class="disco"><svg viewBox="0 0 24 24"><path d="M5 16V11l2-5h10l2 5v5M5 16h14M5 16v2M19 16v2M3 11h18"/><circle cx="8" cy="13.5" r=".6"/><circle cx="16" cy="13.5" r=".6"/></svg></span>' },
+    flecha: { nombre: "Flecha", gira: true, html: '<span class="giro"><svg viewBox="0 0 40 40"><path d="M20 3 34 35 20 28 6 35Z" fill="#22c55e" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></span>' },
+    auto: { nombre: "Auto", gira: true, html: '<span class="giro"><svg viewBox="0 0 40 40"><g fill="#0f172a"><rect x="8" y="8" width="5" height="8" rx="2"/><rect x="27" y="8" width="5" height="8" rx="2"/><rect x="8" y="26" width="5" height="8" rx="2"/><rect x="27" y="26" width="5" height="8" rx="2"/></g><rect x="10" y="2" width="20" height="36" rx="8" fill="#22c55e" stroke="#fff" stroke-width="2.5"/><path d="M13 14q7-4 14 0l-2 6H15Z" fill="#0f172a"/><path d="M15 28h10l2 4q-7 3-14 0Z" fill="#0f172a"/><g fill="#fef9c3"><circle cx="15" cy="6" r="1.8"/><circle cx="25" cy="6" r="1.8"/></g></svg></span>' }
+  };
+  function puntero() { try { const p = localStorage.getItem("punteroMapa"); return PUNTEROS[p] ? p : "redondo"; } catch (e) { return "redondo"; } }
+  function iconoPuntero() { return L.divIcon({ className: "marcador-auto", iconSize: [44, 44], iconAnchor: [22, 22], html: PUNTEROS[puntero()].html }); }
+
+  let rumbo = 0, puntoRumbo = null;
+  function girarPuntero() {
+    const el = marcador && marcador.getElement() && marcador.getElement().querySelector(".giro");
+    if (el) el.style.transform = "rotate(" + rumbo + "deg)";
+  }
+  // Hacia dónde va: lo que dice el GPS andando; si no lo dice, se calcula con el último tramo (más de 12 m).
+  function actualizarRumbo(c) {
+    let nuevo = null;
+    if (typeof c.heading === "number" && !isNaN(c.heading) && c.speed > 2) nuevo = c.heading;
+    else if (puntoRumbo && c.accuracy <= 40) {
+      const rad = Math.PI / 180, dy = c.latitude - puntoRumbo[0], dx = (c.longitude - puntoRumbo[1]) * Math.cos(c.latitude * rad);
+      if (Math.hypot(dx, dy) * 111320 > 12) nuevo = (Math.atan2(dx, dy) / rad + 360) % 360;
+    }
+    if (nuevo !== null || !puntoRumbo) puntoRumbo = [c.latitude, c.longitude];
+    if (nuevo === null) return;
+    rumbo += ((nuevo - rumbo) % 360 + 540) % 360 - 180;      // gira por el camino más corto
+    girarPuntero();
+  }
+
+  function dibujarPunteros() {
+    const caja = $("punterosMapa");
+    if (!caja) return;
+    caja.innerHTML = "";
+    Object.keys(PUNTEROS).forEach((id) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.puntero = id;
+      b.setAttribute("aria-pressed", id === puntero() ? "true" : "false");
+      b.innerHTML = '<span class="vista marcador-auto">' + PUNTEROS[id].html + '</span><span></span>';
+      b.lastChild.textContent = PUNTEROS[id].nombre;
+      b.addEventListener("click", () => {
+        try { localStorage.setItem("punteroMapa", id); } catch (x) {}
+        if (marcador) { marcador.setIcon(iconoPuntero()); girarPuntero(); }
+        dibujarPunteros();
+      });
+      caja.appendChild(b);
+    });
+  }
+
   function iniciarMapa() {
     if (mapa) { setTimeout(() => mapa.invalidateSize(), 60); return; }
     if (!window.L) { avisoMapa("No se pudo cargar el mapa. Revisá internet y recargá."); return; }
@@ -942,15 +1002,13 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     avisoMapa("");
     if (!mapa) return;
     const ll = [pos.coords.latitude, pos.coords.longitude], precision = pos.coords.accuracy || 30;
+    actualizarRumbo(pos.coords);
     if (!marcador) {
       circulo = L.circle(ll, { radius: precision, color: "#22c55e", weight: 1, fillOpacity: 0.12 }).addTo(mapa);
-      // Tu auto: un círculo verde con un autito adentro y una onda que late
-      const icono = L.divIcon({
-        className: "marcador-auto", iconSize: [44, 44], iconAnchor: [22, 22],
-        html: '<span class="onda"></span><span class="disco"><svg viewBox="0 0 24 24"><path d="M5 16V11l2-5h10l2 5v5M5 16h14M5 16v2M19 16v2M3 11h18"/><circle cx="8" cy="13.5" r=".6"/><circle cx="16" cy="13.5" r=".6"/></svg></span>'
-      });
+      const icono = iconoPuntero();
       marcador = L.marker(ll, { icon: icono, keyboard: false, interactive: false }).addTo(mapa);
       mapa.setView(ll, 17);
+      girarPuntero();
     } else {
       MAPA.mover(mapa, marcador, circulo, ll, precision, () => seguir, animacion);
     }
