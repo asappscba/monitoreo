@@ -309,6 +309,36 @@ public class UbicacionPlugin extends Plugin {
         call.resolve(r);
     }
 
+    /** Recorridos terminados que grabó el servicio (desde el momento `desde`, en milisegundos). */
+    @PluginMethod
+    public void recorridos(PluginCall call) {
+        try {
+            JSObject r = new JSObject();
+            r.put("lista", Recorridos.lista(getContext(), call.getData().optLong("desde", 0)));
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("no se pudieron leer los recorridos");
+        }
+    }
+
+    /** Nombre de la calle de un punto, con el buscador de direcciones de Android. */
+    @PluginMethod
+    public void direccion(final PluginCall call) {
+        final Double lat = call.getDouble("lat"), lng = call.getDouble("lng");
+        if (lat == null || lng == null) { call.reject("falta el punto"); return; }
+        new Thread(() -> {
+            String texto = "";
+            try {
+                java.util.List<android.location.Address> a =
+                        new android.location.Geocoder(getContext(), new java.util.Locale("es", "AR")).getFromLocation(lat, lng, 1);
+                if (a != null && !a.isEmpty() && a.get(0).getAddressLine(0) != null) texto = a.get(0).getAddressLine(0).split(",")[0];
+            } catch (Exception e) { /* sin internet: queda sin dirección */ }
+            JSObject r = new JSObject();
+            r.put("texto", texto);
+            call.resolve(r);
+        }).start();
+    }
+
     /** Botón "Instalar a mano" del cartel: vuelve a abrir el instalador con la versión ya bajada. */
     @PluginMethod
     public void instalarAMano(PluginCall call) {
