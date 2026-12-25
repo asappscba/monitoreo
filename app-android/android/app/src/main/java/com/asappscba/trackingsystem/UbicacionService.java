@@ -14,6 +14,7 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -45,6 +46,14 @@ public class UbicacionService extends Service implements LocationListener {
     private ExecutorService envios;
     private long ultimoEnvioReloj = 0;
     private Location ultimoPuntoKm = null;       // último punto que se usó para sumar km
+    private Recorridos recorridos;
+    private final Handler reloj = new Handler(Looper.getMainLooper());
+    private final Runnable cadaMedioMinuto = new Runnable() {
+        @Override public void run() {
+            recorridos.revisar();                // cierra el recorrido si el auto lleva 5 minutos quieto
+            reloj.postDelayed(this, 30_000);
+        }
+    };
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -55,6 +64,8 @@ public class UbicacionService extends Service implements LocationListener {
         super.onCreate();
         lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         envios = Executors.newSingleThreadExecutor();
+        recorridos = new Recorridos(this);
+        reloj.postDelayed(cadaMedioMinuto, 30_000);
     }
 
     @Override
@@ -126,6 +137,7 @@ public class UbicacionService extends Service implements LocationListener {
         if (l.hasAccuracy() && l.getAccuracy() > 200f) return;                 // lectura muy mala: la ignoramos
         if (System.currentTimeMillis() - l.getTime() > 60_000) return;          // lectura vieja
         sumarKm(l);
+        recorridos.punto(l);
         long ahora = SystemClock.elapsedRealtime();
         if (ahora - ultimoEnvioReloj < CADA_MS - 1_000) return;                 // no mandar más seguido que cada ~10 s
         ultimoEnvioReloj = ahora;
@@ -198,6 +210,8 @@ public class UbicacionService extends Service implements LocationListener {
     @Override
     public void onDestroy() {
         corriendo = false;
+        reloj.removeCallbacks(cadaMedioMinuto);
+        recorridos.guardar();
         try { lm.removeUpdates(this); } catch (Exception e) { /* ya estaba apagado */ }
         envios.shutdown();
         super.onDestroy();

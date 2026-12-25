@@ -292,6 +292,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 .uber-fila span{color:var(--suave)}.uber-fila b{text-align:right}
 .uber-fila.grande b{font-size:26px}
 .uber-cargar{position:sticky;bottom:0;margin-top:12px;padding:10px 0 2px;background:var(--fondo)}
+.rec-mapa{height:190px;border-radius:10px;margin:0 0 10px;isolation:isolate}
 .uber-botones{display:flex;gap:8px}
 .uber-botones button{flex:1;padding:10px 8px;font-size:14px}
 .uber-x{width:34px;min-width:34px;min-height:34px;padding:0;background:none;color:var(--suave);border:0;font-size:18px;line-height:1}
@@ -546,6 +547,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         <div id="uberExtra"></div>
       </div>
       <div id="uberVistaDia" hidden><div id="uberDetalle" class="tarjeta"></div><div id="uberExtraDia"></div></div>
+      <div id="uberRecorridos"></div>
       <p class="ayuda" style="margin:12px 2px 0">La captura se lee en tu celular, sin internet, y no se guarda: solo se guardan los números. Tocá un día de la semana para ver su detalle.</p>
       <div class="uber-cargar">
         <div class="uber-botones">
@@ -754,6 +756,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 <script src="config.js"></script>
 <script src="mapa.js"></script>
 <script src="uber.js"></script>
+<script src="recorridos.js"></script>
 <script>
 {
   const $ = (id) => document.getElementById(id);
@@ -1428,8 +1431,10 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     $("ayudaUberWeb").hidden = !!ubic();
     if (!uberRef) uberRef = hoyUber();
     pintarNavegacion();
-    await sincronizarKm();
     const t = ++uberToken;                       // si se toca rápido, solo vale la última consulta
+    await sincronizarKm();
+    await sincronizarRecorridos();
+    if (t !== uberToken) return;
     if (uberVista === "dia") await pintarUberDia(uberRef, t); else await pintarUberSemana(uberRef, t);
   }
 
@@ -1452,6 +1457,96 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       const subir = claves.filter((d) => Number(dias[d]) > (ya.get(d) || 0)).map((d) => ({ chofer: usuario.id, dia: d, km: Number(dias[d]), actualizado: new Date().toISOString() }));
       if (subir.length) await sb.from("uber_km").upsert(subir, { onConflict: "chofer,dia" });
     } catch (e) { /* sin internet o app vieja: se vuelve a intentar la próxima vez */ }
+  }
+
+  // ---- Recorridos (los graba la app con el GPS) ----
+  let faltaSQL10 = false;
+  const recFalta = (e) => !!e && /uber_recorridos|does not exist|schema cache/i.test(String((e && e.message) || e));
+
+  // sube a Supabase los recorridos del celular que todavía no están (los borrados quedan marcados y no vuelven)
+  async function sincronizarRecorridos() {
+    const u = ubic();
+    if (!u || !u.recorridos || !usuario) return;
+    try {
+      const lista = ((await u.recorridos({ desde: Date.now() - 60 * 86400000 })) || {}).lista || [];
+      if (!lista.length) return;
+      const nube = await sb.from("uber_recorridos").select("inicio,fin").gte("inicio", new Date(Math.min(...lista.map((r) => r.inicio))).toISOString());
+      if (nube.error) { if (recFalta(nube.error)) faltaSQL10 = true; return; }
+      faltaSQL10 = false;
+      const ya = new Set(nube.data.map((x) => Date.parse(x.inicio)));
+      const subir = lista.filter((r) => !ya.has(r.inicio)).map((r) => ({ chofer: usuario.id, inicio: new Date(r.inicio).toISOString(), fin: new Date(r.fin).toISOString(), puntos: r.puntos }));
+      for (let i = 0; i < subir.length; i += 10) await sb.from("uber_recorridos").upsert(subir.slice(i, i + 10), { onConflict: "chofer,inicio" });
+    } catch (e) { /* sin internet o app vieja: se vuelve a intentar la próxima vez */ }
+  }
+
+  async function pedirRecorridos(primerDia, ultimoDia) {
+    const r = await sb.from("uber_recorridos").select("inicio,fin,puntos")
+      .gte("fin", new Date(REC.momento(primerDia, "04:00")).toISOString())
+      .lte("inicio", new Date(REC.momento(ultimoDia, "04:00") + 86400000).toISOString())
+      .eq("borrado", false).order("inicio");
+    if (r.error) { if (recFalta(r.error)) faltaSQL10 = true; return []; }
+    faltaSQL10 = false;
+    return r.data.map((x) => ({ inicio: Date.parse(x.inicio), fin: Date.parse(x.fin), puntos: x.puntos }));
+  }
+
+  // km de la jornada de un día: con capturas y recorridos, solo lo hecho en horario de Uber
+  function kmDeJornada(d, kmGps) {
+    if (d.conUber && (d.lista.length || d.kmParticular > 0)) return d.km > 0 ? d.km : null;
+    return kmGps > 0 ? kmGps : (d.km > 0 ? d.km : null);
+  }
+
+  const horaDe = (ms) => new Date(ms).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const direcciones = new Map();
+  let mapasRec = [];
+
+  function ponerDireccion(donde, punto) {
+    const u = ubic();
+    if (!u || !u.direccion) { donde.parentElement.hidden = true; return; }
+    const clave = punto[0] + "," + punto[1];
+    if (!direcciones.has(clave)) direcciones.set(clave, u.direccion({ lat: punto[0], lng: punto[1] }).then((r) => (r && r.texto) || "").catch(() => ""));
+    direcciones.get(clave).then((texto) => { donde.textContent = texto || "Sin dirección"; });
+  }
+
+  function quitarMapasRec() { mapasRec.forEach((m) => m.remove()); mapasRec = []; }
+
+  function pintarRecorridos(d, viajes, dia) {
+    const caja = $("uberRecorridos"); quitarMapasRec(); caja.replaceChildren();
+    if (faltaSQL10 && ubic()) caja.append(elem("p", "ayuda", "Para ver los recorridos falta correr 10-recorridos.sql en Supabase (SQL Editor)."));
+    if (d.kmParticular >= 0.1) caja.append(elem("p", "ayuda", "Fuera del horario de Uber hiciste " + dosDec(d.kmParticular) + " km (particular): no cuentan en las métricas."));
+    if (!d.lista.length) return;
+    if (!d.conUber) caja.append(elem("p", "ayuda", "Cargá las capturas de este día para contar solo lo hecho en horario de Uber."));
+    const quedan = (viajes || []).filter((v) => !v.cancelado).slice();
+    d.lista.forEach((t, n) => {
+      const tarjeta = elem("div", "tarjeta rec");
+      const mapaDiv = elem("div", "rec-mapa"); tarjeta.append(mapaDiv);
+      tarjeta.append(elem("b", "", horaDe(t.desde) + " – " + horaDe(t.hasta)));
+      const salida = elem("b", "", "…"), llegada = elem("b", "", "…");
+      [["Salida", salida], ["Llegada", llegada]].forEach(([nombre, valor]) => { const f = elem("div", "uber-fila"); f.append(elem("span", "", nombre), valor); tarjeta.append(f); });
+      const k = elem("div", "uber-kpis");
+      k.append(kpi("Distancia", dosDec(t.metros / 1000) + " km"), kpi("Duración", horasMin(Math.round(t.segundos / 60))),
+               kpi("Velocidad promedio", Math.round(t.promedio) + " km/h"), kpi("Velocidad máxima", Math.round(t.maxima) + " km/h"));
+      tarjeta.append(k);
+      // cruce con Uber: cada viaje va con el primer recorrido que termina después de que empezó
+      const suyos = [];
+      for (let i = quedan.length - 1; i >= 0; i--) if (REC.momento(quedan[i].dia || dia, quedan[i].hora) <= t.hasta) suyos.push(...quedan.splice(i, 1));
+      if (suyos.length) tarjeta.append(filaUber("Viajes de Uber", suyos.length + " · " + pesos(suyos.reduce((a, v) => a + Number(v.ars), 0))));
+      const borrar = elem("button", "secundario", "Borrar este recorrido"); borrar.type = "button";
+      borrar.addEventListener("click", async () => {
+        if (!confirm("¿Borrar este recorrido? Se borra entero y no se puede deshacer.")) return;
+        const { error } = await sb.from("uber_recorridos").update({ borrado: true, puntos: [] }).eq("chofer", usuario.id).eq("inicio", new Date(t.original).toISOString());
+        if (error) { mensaje("msgUberDias", errorUber(error), false); return; }
+        cargarUberDias();
+      });
+      tarjeta.append(borrar); caja.append(tarjeta);
+      const linea = t.puntos.map((p) => [p[0], p[1]]);
+      ponerDireccion(salida, linea[0]); ponerDireccion(llegada, linea[linea.length - 1]);
+      const mapa = L.map(mapaDiv, { zoomControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, tap: false });
+      mapasRec.push(mapa);
+      MAPA.poner(L, mapa, "calles", document.documentElement.dataset.tema === "oscuro");
+      L.polyline(linea, { color: "#4f62e8", weight: 5 }).addTo(mapa);
+      [[linea[0], "#22a04b"], [linea[linea.length - 1], "#d23b30"]].forEach(([p, color]) => L.circleMarker(p, { radius: 6, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 }).addTo(mapa));
+      mapa.fitBounds(linea, { padding: [18, 18], maxZoom: 16 });
+    });
   }
 
   // tarjeta "Combustible": lo cargado, lo que te queda y el combustible por km
@@ -1482,11 +1577,12 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 
   async function pintarUberSemana(ref, t) {
     const lun = lunesDe(ref), dom = sumaDias(lun, 6);
-    const [dias, viajes, cg, km] = await Promise.all([
+    const [dias, viajes, cg, km, recs] = await Promise.all([
       sb.from("uber_dias").select("*").gte("dia", lun).lte("dia", dom),
-      sb.from("uber_viajes").select("dia,ars,km,cancelado").gte("dia", lun).lte("dia", dom),
+      sb.from("uber_viajes").select("dia,hora,segundos,ars,km,cancelado").gte("dia", lun).lte("dia", dom),
       sb.from("uber_cargas").select("*").gte("dia", lun).lte("dia", dom).order("dia"),
-      sb.from("uber_km").select("dia,km").gte("dia", lun).lte("dia", dom)
+      sb.from("uber_km").select("dia,km").gte("dia", lun).lte("dia", dom),
+      pedirRecorridos(lun, dom)
     ]);
     if (t !== uberToken) return;
     const err = dias.error || viajes.error;
@@ -1502,7 +1598,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     for (let i = 0; i < 7; i++) {
       const dia = sumaDias(lun, i), r = resumen.get(dia) || null, m = UBER.metricas(porDia.get(dia) || [], r);
       const n = r && r.viajes ? r.viajes : m.cantidad;
-      const kj = kmDia.has(dia) && kmDia.get(dia) > 0 ? kmDia.get(dia) : null;
+      const kj = kmDeJornada(REC.delDia(dia, porDia.get(dia), recs), kmDia.get(dia));
       nViajes += n; ganancia += m.total; conectado += m.conectadoMin; incentivos += m.incentivos;
       kmTabla += kj !== null ? kj : m.km;
       if (kj !== null) { kmJ += kj; kmPasConGps += m.km; gananciaConGps += m.total; }
@@ -1541,19 +1637,22 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 
   async function pintarUberDia(dia, t) {
     const caja = $("uberDetalle"), extra = $("uberExtraDia");
-    const [r, v, inc, cg, km] = await Promise.all([
+    const [r, v, inc, cg, km, recs] = await Promise.all([
       sb.from("uber_dias").select("*").eq("dia", dia).maybeSingle(),
       sb.from("uber_viajes").select("*").eq("dia", dia).order("hora"),
       sb.from("uber_incentivos").select("*").eq("dia", dia).order("hora"),
       sb.from("uber_cargas").select("*").eq("dia", dia).order("creado"),
-      sb.from("uber_km").select("dia,km").eq("dia", dia)
+      sb.from("uber_km").select("dia,km").eq("dia", dia),
+      pedirRecorridos(dia, dia)
     ]);
     if (t !== uberToken) return;
     if (r.error || v.error || inc.error) { mensaje("msgUberDias", errorUber(r.error || v.error || inc.error), false); return; }
     $("msgUberDias").textContent = "";
     caja.replaceChildren(); extra.replaceChildren();
-    const cargas = sinError(cg), filaKm = sinError(km)[0], kj = filaKm && Number(filaKm.km) > 0 ? Number(filaKm.km) : null;
-    if (!r.data && !v.data.length && !inc.data.length && !cargas.length && kj === null) { caja.append(elem("p", "ayuda", "No hay nada cargado este día.")); return; }
+    const cargas = sinError(cg), filaKm = sinError(km)[0];
+    const rec = REC.delDia(dia, v.data, recs), kj = kmDeJornada(rec, filaKm ? Number(filaKm.km) : 0);
+    pintarRecorridos(rec, v.data, dia);
+    if (!r.data && !v.data.length && !inc.data.length && !cargas.length && kj === null && !rec.lista.length && rec.kmParticular < 0.1) { caja.append(elem("p", "ayuda", "No hay nada cargado este día.")); return; }
     if (!r.data && !v.data.length && !inc.data.length) caja.append(elem("p", "ayuda", "Todavía no cargaste capturas de Uber de este día."));
     const m = UBER.metricas(v.data, r.data);
     if (r.data || v.data.length || inc.data.length) {
