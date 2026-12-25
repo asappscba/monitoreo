@@ -298,7 +298,12 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 .uber-fila{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:7px 0}
 .uber-fila span{color:var(--suave)}.uber-fila b{text-align:right}
 .uber-fila.grande b{font-size:26px}
-.uber-cargar{position:sticky;bottom:0;margin-top:12px;padding:10px 0 2px;background:var(--fondo)}
+#pantalla_uber{padding-bottom:0}
+.uber-cargar{position:sticky;bottom:0;z-index:2;margin-top:12px;padding:10px 0 calc(12px + env(safe-area-inset-bottom));background:var(--fondo)}
+.sin-datos{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.sin-datos img{width:110px;max-height:190px;object-fit:cover;object-position:top;border-radius:10px;border:1px solid var(--borde);cursor:zoom-in}
+.sin-datos img.grande{width:100%;max-height:none;cursor:zoom-out}
+.sin-datos pre{white-space:pre-wrap;font-size:12px}
 .rec-mapa{height:190px;border-radius:10px;margin:0 0 10px;isolation:isolate}
 .uber-botones{display:flex;gap:8px}
 .uber-botones button{flex:1;padding:10px 8px;font-size:14px}
@@ -521,6 +526,12 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         </div>
         <p id="msgUberGuardar" class="msg" role="status"></p>
         <details style="margin-top:10px"><summary class="ayuda">Ver el texto que leyó</summary><pre id="uberTexto"></pre></details>
+      </div>
+      <div id="uberSinDatos" class="tarjeta" hidden>
+        <span class="eyebrow">Imágenes sin datos</span>
+        <p class="ayuda">En éstas no encontré viajes ni resumen. Tocá una para verla grande. Si era la equivocada, ignorala; si era de Uber, cargala de nuevo.</p>
+        <div id="uberSinDatosLista"></div>
+        <button id="btnSinDatosCerrar" type="button" class="secundario" style="margin-top:12px">Cerrar</button>
       </div>
       <div id="combForm" class="tarjeta" hidden>
         <span class="eyebrow">Cargué combustible</span>
@@ -873,7 +884,13 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   function cerrarCajon() { $("cajon").classList.remove("abierto"); $("velo").hidden = true; }
   $("btnMenu").addEventListener("click", abrirCajon);
   $("velo").addEventListener("click", cerrarCajon);
-  $("btnAtras").addEventListener("click", () => { location.hash = ""; });
+  let entroDesdeElMapa = false;             // para que la flecha vuelva atrás en vez de sumar otra pantalla
+  window.addEventListener("hashchange", (e) => { if (!/#./.test(e.oldURL || "")) entroDesdeElMapa = true; });
+  $("btnAtras").addEventListener("click", () => {
+    if (history.state && history.state.uberDia) history.back();            // del día, a la semana
+    else if (entroDesdeElMapa) history.back();
+    else location.hash = "";
+  });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarCajon(); });
 
   function enrutar() {
@@ -1355,6 +1372,27 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     }
     return todo;
   }
+  let uberSinDatos = [];                   // imágenes que no tenían datos, para revisarlas
+  function pintarSinDatos() {
+    const caja = $("uberSinDatosLista"); caja.replaceChildren();
+    uberSinDatos.forEach((x) => {
+      const d = elem("div", "sin-datos");
+      d.append(elem("b", "", "Imagen " + x.numero + " de " + x.de));
+      if (x.miniatura) {
+        const img = document.createElement("img");
+        img.src = "data:image/jpeg;base64," + x.miniatura; img.alt = "Imagen " + x.numero + " sin datos";
+        img.addEventListener("click", () => img.classList.toggle("grande"));
+        d.append(img);
+      }
+      const det = document.createElement("details");
+      det.append(elem("summary", "ayuda", "Ver el texto que leyó"), elem("pre", "", x.texto || "(no leyó ningún texto)"));
+      d.append(det); caja.append(d);
+    });
+    $("uberSinDatos").hidden = !uberSinDatos.length;
+  }
+  function olvidarSinDatos() { uberSinDatos = []; pintarSinDatos(); }
+  $("btnSinDatosCerrar").addEventListener("click", olvidarSinDatos);
+
   function diaDeLaCarga() { return $("uberDiaSin").value || null; }
 
   function pintarRevision() {
@@ -1401,9 +1439,14 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       mensaje("msgUber", "Leyendo " + r.imagenes.length + " captura" + (r.imagenes.length === 1 ? "" : "s") + "…", true);
       await new Promise((ok) => setTimeout(ok, 30));
       const nuevas = r.imagenes.map((im) => UBER.leer(im.lineas));
-      const utiles = nuevas.filter((l) => l.viajes.length || l.incentivos.length || l.resumenes.length);
+      const tiene = (l) => l.viajes.length || l.incentivos.length || l.resumenes.length;
+      const utiles = nuevas.filter(tiene);
+      if ($("uberRevisar").hidden) uberSinDatos = [];
+      nuevas.forEach((l, i) => { if (!tiene(l)) uberSinDatos.push({ numero: i + 1, de: nuevas.length, miniatura: r.imagenes[i].miniatura, texto: UBER.legible(r.imagenes[i].lineas) }); });
+      pintarSinDatos();
       if (!utiles.length) {
         mensaje("msgUber", "No encontré viajes ni resumen en " + (nuevas.length === 1 ? "esa captura" : "esas capturas") + ". Probá con el «Historial de ganancias» o el resumen del día.", false);
+        $("uberSinDatos").scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
       if ($("uberRevisar").hidden) { uberLecturas = []; uberTextos = []; $("uberDiaSin").value = ""; }   // si ya hay una revisión abierta, se suma a ella
@@ -1411,7 +1454,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       uberTextos.push(...r.imagenes.map((im) => UBER.legible(im.lineas)));
       uberLeido = unirLecturas(uberLecturas);
       $("uberTexto").textContent = uberTextos.join("\n\n— — —\n\n");
-      mensaje("msgUber", uberLecturas.length + " captura" + (uberLecturas.length === 1 ? "" : "s") + " cargada" + (uberLecturas.length === 1 ? "" : "s") + (utiles.length < nuevas.length ? " (alguna no tenía datos y se salteó)" : "") + ".", true);
+      mensaje("msgUber", uberLecturas.length + " captura" + (uberLecturas.length === 1 ? "" : "s") + " cargada" + (uberLecturas.length === 1 ? "" : "s") + (utiles.length < nuevas.length ? " (" + (nuevas.length - utiles.length) + " sin datos: mirá cuáles abajo)" : "") + ".", true);
       pintarRevision();
       $("uberRevisar").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (e) {
@@ -1422,7 +1465,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   $("btnUberCargar").addEventListener("click", cargarCaptura);
   $("uberDiaSin").addEventListener("change", () => { if (uberLeido) pintarRevision(); });
   $("btnUberOtra").addEventListener("click", cargarCaptura);
-  $("btnUberDescartar").addEventListener("click", () => { uberLeido = null; uberLecturas = []; uberTextos = []; $("uberRevisar").hidden = true; $("msgUber").textContent = ""; });
+  $("btnUberDescartar").addEventListener("click", () => { uberLeido = null; uberLecturas = []; uberTextos = []; $("uberRevisar").hidden = true; $("msgUber").textContent = ""; olvidarSinDatos(); });
 
   $("btnUberGuardar").addEventListener("click", async () => {
     if (!uberLeido) return;
@@ -1663,7 +1706,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       const tr = elem("tr", ""); tr.tabIndex = 0; tr.setAttribute("role", "button");
       const vacio = n === 0 && m.total === 0 && kj === null;
       [etiquetaDia(dia), String(n), dosDec(kj !== null ? kj : m.km), pesos(m.total)].forEach((txt, k) => { const td = elem("td", k && vacio ? "cero" : "", txt); tr.append(td); });
-      const abrir = () => { uberVista = "dia"; uberRef = dia; cargarUberDias(); };
+      const abrir = () => { verDia(); uberRef = dia; cargarUberDias(); };
       tr.addEventListener("click", abrir);
       tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrir(); } });
       cuerpo.append(tr);
@@ -1773,8 +1816,18 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   });
 
   const irUber = (dir) => { uberRef = sumaDias(uberRef, dir * (uberVista === "dia" ? 1 : 7)); if (uberRef > hoyUber()) uberRef = hoyUber(); cargarUberDias(); };
-  $("uberTabDia").addEventListener("click", () => { uberVista = "dia"; cargarUberDias(); });
-  $("uberTabSemana").addEventListener("click", () => { uberVista = "semana"; cargarUberDias(); });
+  // abrir el día queda anotado en el historial: "volver" regresa a la semana
+  function verDia() {
+    if (!(history.state && history.state.uberDia)) history.pushState({ uberDia: true }, "");
+    uberVista = "dia";
+  }
+  window.addEventListener("popstate", () => {
+    if (location.hash === "#uber" && uberVista === "dia" && !(history.state && history.state.uberDia)) { uberVista = "semana"; cargarUberDias(); }
+  });
+  $("uberTabDia").addEventListener("click", () => { verDia(); cargarUberDias(); });
+  $("uberTabSemana").addEventListener("click", () => {
+    if (history.state && history.state.uberDia) history.back(); else { uberVista = "semana"; cargarUberDias(); }
+  });
   $("uberAnt").addEventListener("click", () => irUber(-1));
   $("uberSig").addEventListener("click", () => irUber(1));
 
