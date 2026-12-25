@@ -1355,19 +1355,20 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   }
   function errorUber(error) {
     const m = String((error && error.message) || error || "");
-    if (/relation .*uber_|does not exist|schema cache/i.test(m)) return "Falta correr 8-uber.sql en Supabase (SQL Editor).";
+    if (/relation .*uber_|does not exist|schema cache/i.test(m)) return "Falta correr " + (/uber_semanas/.test(m) ? "11-uber-semanas.sql" : "8-uber.sql") + " en Supabase (SQL Editor).";
     return enCastellano(error);
   }
 
   let uberLeido = null;                    // lo que se leyó de las capturas, antes de guardar
   let uberLecturas = [], uberTextos = [];  // cada captura cargada; se suman hasta guardar o descartar
   function unirLecturas(lecturas) {
-    const todo = { viajes: [], incentivos: [], resumenes: [] };
+    const todo = { viajes: [], incentivos: [], resumenes: [], semanas: [] };
     const visto = new Set();
     const unico = (arr, clave, destino) => arr.forEach((x) => { const k = clave(x); if (!visto.has(k)) { visto.add(k); destino.push(x); } });
     for (const l of lecturas) {
       unico(l.viajes, (v) => ["v", v.dia, v.hora, v.ars, v.cancelado].join("|"), todo.viajes);
       unico(l.incentivos, (i) => ["i", i.dia, i.hora, i.ars].join("|"), todo.incentivos);
+      (l.semanas || []).forEach((s) => { const i = todo.semanas.findIndex((x) => x.semana === s.semana); if (i >= 0) todo.semanas[i] = s; else todo.semanas.push(s); });
       l.resumenes.forEach((r) => { const i = todo.resumenes.findIndex((x) => x.dia === r.dia); if (i >= 0 && r.dia) todo.resumenes[i] = r; else todo.resumenes.push(r); });
     }
     return todo;
@@ -1407,6 +1408,14 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     L.viajes.forEach((v) => lugar(v.dia).viajes.push(v));
     L.incentivos.forEach((i) => lugar(i.dia).inc.push(i));
     L.resumenes.forEach((r) => { lugar(r.dia).res = r; });
+    L.semanas.forEach((s) => {
+      const bloque = elem("div", "");
+      bloque.append(elem("span", "eyebrow", "Semana " + ddmm(s.semana) + " al " + ddmm(sumaDias(s.semana, 6))));
+      const k = elem("div", "uber-kpis");
+      k.append(kpi("Ganancias de la semana", pesos(s.total), true), kpi("Tarifa neta", pesos(s.neta)), kpi("Incentivos", pesos(s.incentivos)),
+               kpi("Conectado", horasMin(s.conectado_min)), kpi("Viajes", String(s.viajes)));
+      bloque.append(k); caja.append(bloque);
+    });
     for (const [dia, g] of [...dias.entries()].sort()) {
       const bloque = elem("div", "");
       bloque.append(elem("span", "eyebrow", dia === "?" ? "Día sin fecha" : diaLindo(dia)));
@@ -1439,7 +1448,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       mensaje("msgUber", "Leyendo " + r.imagenes.length + " captura" + (r.imagenes.length === 1 ? "" : "s") + "…", true);
       await new Promise((ok) => setTimeout(ok, 30));
       const nuevas = r.imagenes.map((im) => UBER.leer(im.lineas));
-      const tiene = (l) => l.viajes.length || l.incentivos.length || l.resumenes.length;
+      const tiene = (l) => l.viajes.length || l.incentivos.length || l.resumenes.length || (l.semanas || []).length;
       const utiles = nuevas.filter(tiene);
       if ($("uberRevisar").hidden) uberSinDatos = [];
       nuevas.forEach((l, i) => { if (!tiene(l)) uberSinDatos.push({ numero: i + 1, de: nuevas.length, miniatura: r.imagenes[i].miniatura, texto: UBER.legible(r.imagenes[i].lineas) }); });
@@ -1481,15 +1490,18 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       const resumenes = L.resumenes.map((r) => ({ chofer: yo, dia: poner(r.dia), total: r.total, neta: r.neta, incentivos: r.incentivos, conectado_min: r.conectado_min, viajes: r.viajes }));
       const viajes = L.viajes.map((v) => ({ chofer: yo, dia: poner(v.dia), hora: v.hora, ars: v.ars, segundos: v.segundos, km: v.km, dinamico: v.dinamico, efectivo: v.efectivo, cancelado: v.cancelado }));
       const incentivos = L.incentivos.map((i) => ({ chofer: yo, dia: poner(i.dia), hora: i.hora, ars: i.ars }));
+      const semanas = L.semanas.map((s) => ({ chofer: yo, semana: s.semana, total: s.total, neta: s.neta, incentivos: s.incentivos, conectado_min: s.conectado_min, viajes: s.viajes }));
       let e;
-      if (resumenes.length) ({ error: e } = await sb.from("uber_dias").upsert(resumenes, { onConflict: "chofer,dia" }));
+      if (semanas.length) ({ error: e } = await sb.from("uber_semanas").upsert(semanas, { onConflict: "chofer,semana" }));
+      if (!e && resumenes.length) ({ error: e } = await sb.from("uber_dias").upsert(resumenes, { onConflict: "chofer,dia" }));
       if (!e && viajes.length) ({ error: e } = await sb.from("uber_viajes").upsert(viajes, { onConflict: "chofer,dia,hora,ars,cancelado", ignoreDuplicates: true }));
       if (!e && incentivos.length) ({ error: e } = await sb.from("uber_incentivos").upsert(incentivos, { onConflict: "chofer,dia,hora,ars", ignoreDuplicates: true }));
       if (e) { mensaje("msgUberGuardar", errorUber(e), false); return; }
       uberLeido = null; uberLecturas = []; uberTextos = []; $("uberRevisar").hidden = true;
       mensaje("msgUber", "Listo, guardado. Si cargás otra captura que se pisa con ésta, no se duplica nada.", true);
       const guardados = [...new Set([...resumenes, ...viajes, ...incentivos].map((x) => x.dia))].sort();
-      uberRef = guardados[guardados.length - 1] || hoyUber(); uberVista = guardados.length === 1 ? "dia" : "semana";
+      uberRef = guardados[guardados.length - 1] || (semanas.length ? semanas[semanas.length - 1].semana : hoyUber());
+      uberVista = guardados.length === 1 && !semanas.length ? "dia" : "semana";
       $("pantalla_uber").scrollTop = 0;
       cargarUberDias();
     } finally { $("btnUberGuardar").disabled = false; }
@@ -1676,14 +1688,38 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     return caja;
   }
 
+  // Lo que dice Uber de la semana (captura semanal) contra lo que suman los días cargados
+  function tarjetaSemanaUber(s, ganancia, nViajes) {
+    const c = elem("div", "tarjeta");
+    const falta = (n, f) => Math.abs(n) < 1 ? "Coincide" : (n > 0 ? "Faltan " : "Sobran ") + f(Math.abs(n));
+    c.append(elem("span", "eyebrow", "Según Uber, la semana"),
+             filaUber("Ganancias totales", pesos(Number(s.total)), true),
+             filaUber("Tarifa neta", pesos(Number(s.neta))),
+             filaUber("Incentivos", pesos(Number(s.incentivos))),
+             filaUber("Viajes", String(s.viajes)),
+             filaUber("Conectado", horasMin(s.conectado_min)),
+             filaUber("Ganancia en tus días", falta(Number(s.total) - ganancia, pesos)),
+             filaUber("Viajes en tus días", falta(Number(s.viajes) - nViajes, String)));
+    const b = elem("button", "secundario", "Borrar este resumen");
+    b.type = "button"; b.style.marginTop = "12px";
+    b.addEventListener("click", async () => {
+      if (!confirm("¿Borrar el resumen de Uber de esta semana?")) return;
+      const { error } = await sb.from("uber_semanas").delete().eq("chofer", usuario.id).eq("semana", s.semana);
+      if (error) mensaje("msgUberDias", errorUber(error), false); else cargarUberDias();
+    });
+    c.append(b);
+    return c;
+  }
+
   async function pintarUberSemana(ref, t) {
     const lun = lunesDe(ref), dom = sumaDias(lun, 6);
-    const [dias, viajes, cg, km, recs] = await Promise.all([
+    const [dias, viajes, cg, km, recs, sem] = await Promise.all([
       sb.from("uber_dias").select("*").gte("dia", lun).lte("dia", dom),
       sb.from("uber_viajes").select("dia,hora,segundos,ars,km,cancelado").gte("dia", lun).lte("dia", dom),
       sb.from("uber_cargas").select("*").gte("dia", lun).lte("dia", dom).order("dia"),
       sb.from("uber_km").select("dia,km").gte("dia", lun).lte("dia", dom),
-      pedirRecorridos(lun, dom)
+      pedirRecorridos(lun, dom),
+      sb.from("uber_semanas").select("*").eq("semana", lun)
     ]);
     if (t !== uberToken) return;
     const err = dias.error || viajes.error;
@@ -1733,6 +1769,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
                                filaUber("Por km de la jornada", pesos(gananciaConGps / kmJ)));
       if (incentivos) caja.append(filaUber("Incentivos", pesos(incentivos)));
     }
+    const deUber = sinError(sem)[0];
+    if (deUber) extra.append(tarjetaSemanaUber(deUber, ganancia, nViajes));
     extra.append(tarjetaCombustible(cargas, ganancia, kmJ, true));
   }
 

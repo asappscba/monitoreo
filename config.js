@@ -15,6 +15,6 @@ window.CONFIG = {
 
   // 3) Versión de la parte web (se ve en el menú del panel, en el mapa del pasajero y en el registro).
   //    Se sube a mano en cada cambio: 1er número = cambio grande, 2do = función nueva, 3ro = arreglo chico.
-  VERSION: "2.13.0"
+  VERSION: "2.14.0"
 
 };

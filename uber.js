@@ -168,14 +168,47 @@
     };
   }
 
+  // ---------- resumen de la SEMANA (misma pantalla, con la semana entera) ----------
+  // Es semanal si suma más de 24 h conectado, o si el total de arriba supera al tope del gráfico
+  // (en la semana el tope es el mejor día; en un día, el total nunca pasa el tope).
+  function resumenDeSemana(lineas, rows, hoy) {
+    var rango = RE_RANGO_SEMANA.exec(rows.join(" "));
+    if (!rango) return null;
+    var cm = /(\d+)\s*h\s*(\d+)\s*m\b[ \t]*(\d+)?/.exec(rows.join("\n"));
+    var conectado = cm ? parseInt(cm[1], 10) * 60 + parseInt(cm[2], 10) : 0;
+    var arriba = [];
+    for (var i = 0; i < rows.length && rows[i].indexOf("estad") < 0 && rows[i].indexOf("conectado") < 0; i++) {
+      var n = dinero(rows[i]);
+      if (n !== null) arriba.push(n);
+    }
+    var pasaElTope = arriba.length >= 2 && arriba[0] > arriba[1] * 1.001 && !diaElegido(lineas, hoy);
+    if (conectado <= 1440 && !pasaElTope) return null;
+    var total = despues(rows, "ganancias totales");
+    if (total === null) total = arriba.length ? arriba[0] : null;
+    var inicio = fecha(parseInt(rango[1], 10), MESES.indexOf(rango[2].replace("set", "sep")) + 1, hoy);
+    if (total === null || !inicio || conectado > 10080) return null;
+    var neta = despues(rows, "tarifa neta");
+    var inc = despues(rows, "incentivos");
+    return {
+      semana: texto(sumarDias(inicio, -((inicio.getUTCDay() + 6) % 7))),
+      total: total,
+      neta: neta === null ? total : neta,
+      incentivos: inc === null ? 0 : inc,
+      conectado_min: conectado,
+      viajes: cm && cm[3] ? parseInt(cm[3], 10) : 0
+    };
+  }
+
   // ---------- lectura de viajes ----------
   function leer(lineas, hoy) {
     hoy = hoy || diaDeUber();
     var rows = filas(lineas);
     var esResumen = rows.some(function (r) { return r.indexOf("conectado") >= 0 || r.indexOf("ganancias totales") >= 0; });
     if (esResumen) {
+      var s = resumenDeSemana(lineas, rows, hoy);
+      if (s) return { viajes: [], incentivos: [], resumenes: [], semanas: [s] };
       var r = resumenDelDia(lineas, rows, hoy);
-      return { viajes: [], incentivos: [], resumenes: r ? [r] : [] };
+      return { viajes: [], incentivos: [], resumenes: r ? [r] : [], semanas: [] };
     }
 
     var viajes = [], incentivos = [];
@@ -227,7 +260,7 @@
       precio = plata; dinamico = 0; efectivo = 0; pendiente = fila;
     });
     cerrar();
-    return { viajes: viajes, incentivos: incentivos, resumenes: [] };
+    return { viajes: viajes, incentivos: incentivos, resumenes: [], semanas: [] };
   }
 
   // Texto legible de lo que leyó el lector (sin las líneas con la dirección del viaje, por privacidad)
