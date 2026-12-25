@@ -11,7 +11,10 @@
     return new Date(d[0], d[1] - 1, d[2] + (h[0] < 4 ? 1 : 0), h[0], h[1] || 0).getTime();
   }
 
-  // Desde que empieza el primer viaje del día hasta que termina el último. null si no hay viajes cargados.
+  // Uber da la hora en que se aceptó el viaje, no cuándo subió el pasajero: al último se le suman unos minutos fijos.
+  var MARGEN_FINAL_MS = 10 * 60000;
+
+  // Desde que empieza el primer viaje del día hasta 10 minutos después de que termina el último. null si no hay viajes.
   function ventana(viajes) {
     var desde = Infinity, hasta = -Infinity;
     (viajes || []).forEach(function (v) {
@@ -20,7 +23,7 @@
       desde = Math.min(desde, t);
       hasta = Math.max(hasta, t + (Number(v.segundos) || 0) * 1000);
     });
-    return hasta >= desde ? { desde: desde, hasta: hasta } : null;
+    return hasta >= desde ? { desde: desde, hasta: hasta + MARGEN_FINAL_MS } : null;
   }
 
   // La parte del recorrido que cae entre `desde` y `hasta` (null si no queda nada).
