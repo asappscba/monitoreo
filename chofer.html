@@ -158,7 +158,7 @@ body.en-pantalla .barra .titulo::before{display:none}
 #btnRumbo .brujula{width:28px;height:38px;transition:transform .6s ease}
 #avisoGiro{position:absolute;left:12px;right:76px;top:calc(var(--alto-barra) + env(safe-area-inset-top) + 30px);z-index:901;text-align:center;font-size:13px;padding:8px 14px;border-radius:12px;background:var(--vidrio);border:1px solid var(--borde)}
 @media (max-height:640px){#botonesMapa{gap:5px}#botonesMapa button{width:44px;height:44px;min-height:44px;border-radius:14px}}
-#mapa.girando{right:auto;bottom:auto;transition:transform .6s ease}
+#mapa.girando{right:auto;bottom:auto;transition:transform .6s ease;touch-action:none}   /* sin esto el navegador se queda con el dedo y no deja arrastrar */
 #mapaVista{overflow:hidden}
 #mapaVista>.leaflet-control-attribution{position:absolute;left:0;top:calc(var(--alto-barra) + env(safe-area-inset-top) + 4px);z-index:800;margin:0;padding:0 6px;border-radius:0 8px 8px 0}
 
