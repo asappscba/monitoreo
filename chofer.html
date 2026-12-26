@@ -183,6 +183,13 @@ body.en-pantalla .barra .titulo::before{display:none}
 .opciones .opcion::after{content:"›";margin-left:auto;font-size:24px;color:var(--suave)}
 .opciones .tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--tarjeta-2);flex:none}
 #cajaBT{margin-top:12px}
+#cartelLeyendo{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;padding:20px;background:rgba(5,10,20,.6)}
+#cartelLeyendo[hidden]{display:none}
+#cartelLeyendo .tarjeta{width:100%;max-width:340px;text-align:center;margin:0}
+#leyendoBarra{height:14px;border-radius:4px;overflow:hidden;background:var(--tarjeta-2);border:1px solid var(--borde);margin:14px 0 8px}
+#leyendoBarra div{height:100%;background:var(--acento);transition:width .3s}
+#leyendoBarra.sin-medida div{width:35%;animation:leyendo 1.2s ease-in-out infinite}
+@keyframes leyendo{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
 .uber-tipos-dia{margin:16px 0}
 .tipos-barra{display:flex;gap:2px;height:18px;border-radius:4px;overflow:hidden;margin:12px 0}
 .tipos-barra span{flex-basis:0;min-width:4px}
@@ -502,6 +509,14 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     <strong id="avisoAppTitulo">Hay una versión nueva de la app</strong>
     <p id="avisoAppTexto"></p>
     <div class="fila"><button id="btnActualizarApp" type="button">Actualizar ahora</button><button id="btnMasTarde" type="button" class="secundario">Más tarde</button></div>
+  </div>
+  <div id="cartelLeyendo" hidden role="status">
+    <div class="tarjeta">
+      <strong>Analizando las imágenes</strong>
+      <div id="leyendoBarra"><div></div></div>
+      <div id="leyendoPc"></div>
+      <p class="ayuda" id="leyendoTexto" style="margin-bottom:0"></p>
+    </div>
   </div>
   <div id="velo" hidden></div>
   <nav id="cajon" aria-label="Menú">
@@ -1638,13 +1653,37 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     $("msgUberGuardar").textContent = "";
   }
 
+  // ---------- Barra "Analizando las imágenes" (tapa la pantalla mientras se leen) ----------
+  let relojLeyendo = null;
+  function ocultarLeyendo() { clearInterval(relojLeyendo); relojLeyendo = null; $("cartelLeyendo").hidden = true; }
+  function mostrarLeyendo(u) {
+    const barra = $("leyendoBarra");
+    const pintar = (pc, texto) => {
+      barra.classList.toggle("sin-medida", pc === null);
+      barra.firstElementChild.style.width = pc === null ? "" : pc + "%";
+      $("leyendoPc").textContent = pc === null ? "" : pc + " %";
+      $("leyendoTexto").textContent = texto;
+    };
+    pintar(null, "Leyendo lo que elegiste…");       // con una app vieja no hay medida: la barra solo se mueve
+    $("cartelLeyendo").hidden = false;
+    if (!u.progresoLectura) return;
+    relojLeyendo = setInterval(async () => {
+      try {
+        const p = await u.progresoLectura();
+        if (relojLeyendo && p.total > 0) pintar(Math.round(100 * p.hechas / p.total), "Imagen " + Math.min(p.total, Math.floor(p.hechas) + 1) + " de " + p.total);
+      } catch (e) { clearInterval(relojLeyendo); }  // app vieja: queda la barra en movimiento
+    }, 300);
+  }
+
   async function cargarCaptura() {
     const u = ubic();
     if (!u) { mensaje("msgUber", "Cargar capturas anda solo en la app de Android.", false); return; }
     $("btnUberCargar").disabled = true;
     mensaje("msgUber", "Abriendo la galería…", true);
     try {
+      mostrarLeyendo(u);
       const r = await u.leerCaptura();
+      ocultarLeyendo();
       if (r.cancelado || !r.imagenes || !r.imagenes.length) { $("msgUber").textContent = ""; return; }
       mensaje("msgUber", "Leyendo " + r.imagenes.length + " captura" + (r.imagenes.length === 1 ? "" : "s") + "…", true);
       await new Promise((ok) => setTimeout(ok, 30));
@@ -1670,7 +1709,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     } catch (e) {
       const falta = /not implemented|UNIMPLEMENTED/i.test(String((e && e.message) || e)) || (e && e.code === "UNIMPLEMENTED");
       mensaje("msgUber", falta ? "Para cargar capturas hace falta instalar la versión nueva de la app (descargar.html)." : "No pude leer la captura: " + ((e && e.message) || e), false);
-    } finally { $("btnUberCargar").disabled = false; }
+    } finally { ocultarLeyendo(); $("btnUberCargar").disabled = false; }
   }
   $("btnUberCargar").addEventListener("click", cargarCaptura);
   $("uberDiaSin").addEventListener("change", () => { if (uberLeido) pintarRevision(); });
