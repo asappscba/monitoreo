@@ -154,9 +154,8 @@ body.en-pantalla .barra .titulo::before{display:none}
 #botonesMapa{position:absolute;right:12px;top:calc(var(--alto-barra) + env(safe-area-inset-top) + 8px);z-index:900;display:flex;flex-direction:column;gap:8px}
 #botonesMapa button{width:52px;height:52px;min-height:52px;margin:0;padding:0;display:grid;place-items:center;border-radius:18px;background:var(--vidrio);color:var(--texto);border:1px solid var(--borde);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:var(--sombra)}
 #botonesMapa button[aria-pressed=true]{border-color:var(--acento);color:var(--acento)}
-#btnRumbo .norte{font-weight:800;font-size:20px;color:#dc2626}
-#btnRumbo .flecha,#btnRumbo[aria-pressed=true] .norte{display:none}
-#btnRumbo[aria-pressed=true] .flecha{display:block}
+#btnCentrar .auto{width:28px;height:28px}
+#btnRumbo .brujula{width:28px;height:38px;transition:transform .6s ease}
 #avisoGiro{position:absolute;left:12px;right:76px;top:calc(var(--alto-barra) + env(safe-area-inset-top) + 30px);z-index:901;text-align:center;font-size:13px;padding:8px 14px;border-radius:12px;background:var(--vidrio);border:1px solid var(--borde)}
 @media (max-height:640px){#botonesMapa{gap:5px}#botonesMapa button{width:44px;height:44px;min-height:44px;border-radius:14px}}
 #mapa.girando{right:auto;bottom:auto;transition:transform .6s ease}
@@ -437,8 +436,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       <button type="button" data-zoom="17" aria-label="Zoom grande: ver de cerca"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:30px;height:30px"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
       <button type="button" data-zoom="15" aria-label="Zoom medio"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:23px;height:23px"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
       <button type="button" data-zoom="13" aria-label="Zoom chico: ver de lejos"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:17px;height:17px"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
-      <button id="btnCentrar" type="button" aria-label="Centrar en mi auto y seguirme" aria-pressed="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H3.5v-5l2-5.5h13l2 5.5v5H19M9 17h6M3.5 12h17"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>
-      <button id="btnRumbo" type="button" aria-label="Norte arriba. Tocá para que el mapa gire hacia donde vas" aria-pressed="false"><span class="norte" aria-hidden="true">N</span><svg class="i flecha" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5.5 20 12 16.5 18.5 20Z"/></svg></button>
+      <button id="btnCentrar" type="button" aria-label="Centrar en mi auto y seguirme" aria-pressed="true"><svg class="auto" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg></button>
+      <button id="btnRumbo" type="button" aria-label="Norte arriba. Tocá para que el mapa gire hacia donde vas" aria-pressed="false"><svg class="brujula" viewBox="0 0 24 34" aria-hidden="true"><path fill="currentColor" d="M12 0 18.5 11h-13Z"/><text x="12" y="31" text-anchor="middle" font-size="21" font-weight="800" fill="#dc2626">N</text></svg></button>
     </div>
     <div id="avisoGiro" role="status" hidden></div>
 
@@ -989,7 +988,11 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   // ---------- Norte arriba / Rumbo arriba (como en Halcones) ----------
   // En "rumbo arriba" se gira el mapa entero: se agranda hasta su diagonal para que no queden esquinas vacías.
   function rumboArriba() { try { return localStorage.getItem("mapaRumbo") === "1"; } catch (e) { return false; } }
-  function girarMapa() { if (mapa && rumboArriba()) $("mapa").style.transform = "rotate(" + (-rumbo) + "deg)"; }
+  function girarMapa() {
+    const gira = rumboArriba();
+    if (mapa && gira) $("mapa").style.transform = "rotate(" + (-rumbo) + "deg)";
+    document.querySelector("#btnRumbo .brujula").style.transform = gira ? "rotate(" + (-rumbo) + "deg)" : "";   // el triángulo marca el norte
+  }
   function ajustarGiro() {
     if (!mapa) return;
     const gira = rumboArriba(), caja = $("mapa"), vista = $("mapaVista");
