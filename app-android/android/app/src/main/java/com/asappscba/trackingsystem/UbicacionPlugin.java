@@ -56,7 +56,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 /**
  * Puente entre el panel (chofer.html) y el servicio que manda la ubicación.
- * Métodos: info, iniciar, detener, bateria, ajustes, imprimir, compartirImagen, actualizar, leerCaptura.
+ * Métodos: info, iniciar, detener, bateria, ajustes, imprimir, compartirImagen, actualizar, leerCaptura, progresoLectura.
  */
 @CapacitorPlugin(
     name = "Ubicacion",
@@ -498,6 +498,18 @@ public class UbicacionPlugin extends Plugin {
         startActivityForResult(call, i, "capturasElegidas");
     }
 
+    // Avance de la lectura, para que el panel muestre la barra: cuántas imágenes y cuánto va (2.5 = dos y media)
+    private volatile int lecturaTotal = 0;
+    private volatile double lecturaHechas = 0;
+
+    @PluginMethod
+    public void progresoLectura(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("total", lecturaTotal);
+        r.put("hechas", lecturaHechas);
+        call.resolve(r);
+    }
+
     @ActivityCallback
     private void capturasElegidas(PluginCall call, ActivityResult resultado) {
         if (call == null) return;
@@ -515,6 +527,8 @@ public class UbicacionPlugin extends Plugin {
         } else if (datos.getData() != null) {
             uris.add(datos.getData());
         }
+        lecturaHechas = 0;
+        lecturaTotal = uris.size();
         new Thread(() -> {
             TextRecognizer lector = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
             try {
@@ -524,6 +538,7 @@ public class UbicacionPlugin extends Plugin {
                     una.put("lineas", leerImagen(lector, uri));
                     una.put("miniatura", miniatura(uri));
                     imagenes.put(una);
+                    lecturaHechas = imagenes.length();
                 }
                 JSObject r = new JSObject();
                 r.put("imagenes", imagenes);
@@ -532,6 +547,7 @@ public class UbicacionPlugin extends Plugin {
                 call.reject("No pude leer la captura: " + e.getMessage());
             } finally {
                 lector.close();
+                lecturaTotal = 0;
             }
         }, "uber-ocr").start();
     }
@@ -599,6 +615,8 @@ public class UbicacionPlugin extends Plugin {
                 if (usar != trozo) usar.recycle();
                 trozo.recycle();
                 if (fin == region.getHeight()) break;
+                // capturas largas: también avanza por pedazos
+                lecturaHechas = Math.floor(lecturaHechas) + Math.min(0.95, (double) fin / region.getHeight());
                 y = fin - 240;
             }
         } finally {
