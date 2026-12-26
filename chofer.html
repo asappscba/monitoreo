@@ -183,6 +183,16 @@ body.en-pantalla .barra .titulo::before{display:none}
 .opciones .opcion::after{content:"›";margin-left:auto;font-size:24px;color:var(--suave)}
 .opciones .tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--tarjeta-2);flex:none}
 #cajaBT{margin-top:12px}
+.tipos-barra{display:flex;gap:2px;height:18px;border-radius:4px;overflow:hidden;margin:12px 0}
+.tipos-barra span{flex-basis:0;min-width:4px}
+.tipos-leyenda{display:flex;flex-wrap:wrap;gap:8px 16px}
+.tipos-item{display:flex;align-items:center;gap:6px}
+.tipos-item i{width:12px;height:12px;border-radius:3px;flex:none}
+#uberTipos .t1{background:#257de0}#uberTipos .t2{background:#f47230}#uberTipos .t3{background:#00b894}
+#uberTipos .t4{background:#f2a600}#uberTipos .t5{background:#ee7fac}#uberTipos .t0{background:#8b95a5}
+[data-tema="oscuro"] #uberTipos .t1{background:#338ced}[data-tema="oscuro"] #uberTipos .t2{background:#e76624}
+[data-tema="oscuro"] #uberTipos .t3{background:#00a888}[data-tema="oscuro"] #uberTipos .t4{background:#d28e05}
+[data-tema="oscuro"] #uberTipos .t5{background:#e24d8b}
 .interruptor{display:flex;align-items:center;gap:14px;cursor:pointer;font-weight:600}
 .interruptor input{position:absolute;opacity:0;width:1px;height:1px}
 .interruptor .pista{flex:none;width:52px;height:30px;border-radius:15px;background:var(--tarjeta-2);border:1px solid var(--borde);position:relative;transition:background .15s}
@@ -627,6 +637,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
             <tfoot id="uberTotal"></tfoot>
           </table>
         </div>
+        <div class="tarjeta" id="uberTipos" hidden></div>
         <div id="uberResumen" class="tarjeta"></div>
         <div id="uberExtra"></div>
       </div>
@@ -1539,7 +1550,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   function lineaViaje(v) {
     const f = elem("div", "uber-viaje" + (v.cancelado ? " uber-cancel" : ""));
     f.append(elem("span", "", v.hora + (v.cancelado ? " · cancelado" : " · " + pesos(Number(v.ars)))),
-             elem("span", "", v.cancelado ? "" : (v.tipo ? v.tipo + " · " : "") + segMin(Number(v.segundos)) + " · " + dosDec(Number(v.km)) + " km"));
+             elem("span", "", v.cancelado ? "" : segMin(Number(v.segundos)) + " · " + dosDec(Number(v.km)) + " km"));
     return f;
   }
   function errorUber(error) {
@@ -1910,11 +1921,27 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     return c;
   }
 
-  // Cuántos viajes y cuánta plata dejó cada tipo (Essential, Uber X, Comfort…)
-  function filasPorTipo(viajes) {
-    const t = new Map();
-    viajes.filter((v) => !v.cancelado && v.tipo).forEach((v) => { const x = t.get(v.tipo) || [0, 0]; t.set(v.tipo, [x[0] + 1, x[1] + Number(v.ars)]); });
-    return [...t].sort((a, b) => b[1][1] - a[1][1]).map(([tipo, [n, ars]]) => filaUber(tipo, n + (n === 1 ? " viaje · " : " viajes · ") + pesos(ars)));
+  // Barra de porcentajes por tipo de viaje (vista Semana). Cada tipo tiene siempre su mismo color.
+  const COLOR_TIPO = { "Uber X": 1, "Essential": 2, "Comfort": 3, "UberXL": 4, "Black": 5 };
+  function barraTipos(viajes) {
+    const caja = $("uberTipos"); caja.replaceChildren(); caja.hidden = true;
+    const hechos = viajes.filter((v) => !v.cancelado), n = new Map();
+    let sin = 0;
+    hechos.forEach((v) => { if (!v.tipo) { sin++; return; } const k = COLOR_TIPO[v.tipo] ? v.tipo : "Otros"; n.set(k, (n.get(k) || 0) + 1); });
+    const total = hechos.length - sin;
+    if (!total) return;
+    caja.hidden = false;
+    const barra = elem("div", "tipos-barra"), leyenda = elem("div", "tipos-leyenda");
+    [...n].sort((a, b) => (COLOR_TIPO[a[0]] || 9) - (COLOR_TIPO[b[0]] || 9)).forEach(([tipo, c]) => {
+      const clase = "t" + (COLOR_TIPO[tipo] || 0), pc = Math.round(100 * c / total) + "%";
+      const tramo = elem("span", clase); tramo.style.flexGrow = c; tramo.title = tipo + ": " + c + " viajes (" + pc + ")";
+      barra.append(tramo);
+      const item = elem("span", "tipos-item"); item.append(elem("i", clase), elem("span", "", tipo + " " + pc + " (" + c + ")"));
+      leyenda.append(item);
+    });
+    barra.setAttribute("role", "img"); barra.setAttribute("aria-label", "Viajes por tipo: " + leyenda.textContent);
+    caja.append(elem("span", "eyebrow", "Tipos de viaje"), barra, leyenda);
+    if (sin) caja.append(elem("p", "ayuda", sin + " viajes sin tipo: volvé a cargar esas capturas para sumarlos."));
   }
 
   async function pintarUberSemana(ref, t) {
@@ -1956,6 +1983,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     const pie = $("uberTotal"); pie.replaceChildren();
     const tr = elem("tr", ""); ["Total", String(nViajes), dosDec(kmTabla), pesos(ganancia)].forEach((txt) => tr.append(elem("td", "", txt))); pie.append(tr);
 
+    barraTipos(viajes.data);
     const caja = $("uberResumen"); caja.replaceChildren();
     const extra = $("uberExtra"); extra.replaceChildren();
     if (nViajes === 0 && ganancia === 0) {
@@ -1974,7 +2002,6 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       if (kmJ > 0) caja.append(filaUber("Km de la jornada", dosDec(kmJ) + " km"), filaUber("Km en vacío", dosDec(Math.max(0, kmJ - kmPasConGps)) + " km"),
                                filaUber("Por km de la jornada", pesos(gananciaConGps / kmJ)));
       if (incentivos) caja.append(filaUber("Incentivos", pesos(incentivos)));
-      caja.append(...filasPorTipo(viajes.data));
     }
     const deUber = sinError(sem)[0];
     if (deUber) extra.append(tarjetaSemanaUber(deUber, ganancia, nViajes));
@@ -2008,7 +2035,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
                kpi("Por hora conectado", pesos(m.porHora)), kpi("Por km con pasajero", pesos(m.porKm)),
                kpi("Km con pasajero", dosDec(m.km) + " km"), kpi("Incentivos", pesos(m.incentivos)), kpi("Cancelados", String(m.cancelados)));
       if (kj !== null) k.append(kpi("Km de la jornada", dosDec(kj) + " km"), kpi("Km en vacío", dosDec(Math.max(0, kj - m.km)) + " km"));
-      caja.append(k, ...filasPorTipo(v.data));
+      caja.append(k);
     } else if (kj !== null) {
       const k = elem("div", "uber-kpis"); k.append(kpi("Km de la jornada", dosDec(kj) + " km", true)); caja.append(k);
     }
