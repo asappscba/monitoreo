@@ -4,7 +4,7 @@
 // pasa por acá. Si cambiás algo y no lo ves en el celular, subí
 // el número de VERSION y volvé a subir este archivo.
 // ================================================================
-const VERSION = "chofer-v45";
+const VERSION = "chofer-v46";
 const BASICOS = [
   "chofer.html",
   "config.js",
