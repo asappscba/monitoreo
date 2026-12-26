@@ -190,6 +190,10 @@ body.en-pantalla .barra .titulo::before{display:none}
 #leyendoBarra div{height:100%;background:var(--acento);transition:width .3s}
 #leyendoBarra.sin-medida div{width:35%;animation:leyendo 1.2s ease-in-out infinite}
 @keyframes leyendo{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+.comb-detalle summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:var(--acento);list-style:none}
+.comb-detalle summary::-webkit-details-marker{display:none}
+.comb-detalle summary::after{content:"▾";margin-left:auto}
+.comb-detalle[open] summary::after{content:"▴"}
 .uber-tipos-dia{margin:16px 0}
 .tipos-barra{display:flex;gap:2px;height:18px;border-radius:4px;overflow:hidden;margin:12px 0}
 .tipos-barra span{flex-basis:0;min-width:4px}
@@ -1949,6 +1953,10 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (ganancia > 0) caja.append(filaUber("Ganancia", pesos(ganancia - total), true));      // sin ganancias cargadas no hay nada que restar
     caja.append(filaUber("GNC", pesos(gnc)), filaUber("Nafta", pesos(nafta)),
                 filaUber("Combustible por km", kmJornada > 0 ? pesos(total / kmJornada) : "—"));
+    // la lista de cargas va plegada
+    const detalle = elem("details", "comb-detalle");
+    detalle.append(elem("summary", "", "Mostrar detalle de cargas (" + cargas.length + ")"));
+    if (!sinLista) caja.append(detalle);
     (sinLista ? [] : cargas).forEach((c) => {
       const f = elem("div", "uber-fila");
       f.append(elem("span", "", (conFecha ? ddmm(c.dia) + " · " : "") + c.tipo));
@@ -1960,7 +1968,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         if (error) { mensaje("msgUberDias", errorUber(error), false); return; }
         cargarUberDias();
       });
-      der.append(x); f.append(der); caja.append(f);
+      der.append(x); f.append(der); detalle.append(f);
     });
     return caja;
   }
