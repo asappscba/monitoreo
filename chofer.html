@@ -190,6 +190,10 @@ body.en-pantalla .barra .titulo::before{display:none}
 #leyendoBarra div{height:100%;background:var(--acento);transition:width .3s}
 #leyendoBarra.sin-medida div{width:35%;animation:leyendo 1.2s ease-in-out infinite}
 @keyframes leyendo{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+.comb-detalle summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;color:var(--acento);list-style:none}
+.comb-detalle summary::-webkit-details-marker{display:none}
+.comb-detalle summary::after{content:"▾";margin-left:auto}
+.comb-detalle[open] summary::after{content:"▴"}
 .uber-tipos-dia{margin:16px 0}
 .tipos-barra{display:flex;gap:2px;height:18px;border-radius:4px;overflow:hidden;margin:12px 0}
 .tipos-barra span{flex-basis:0;min-width:4px}
@@ -197,10 +201,10 @@ body.en-pantalla .barra .titulo::before{display:none}
 .tipos-item{display:flex;align-items:center;gap:6px}
 .tipos-item i{width:12px;height:12px;border-radius:3px;flex:none}
 .tipos .t1{background:#257de0}.tipos .t2{background:#f47230}.tipos .t3{background:#00b894}
-.tipos .t4{background:#f2a600}.tipos .t5{background:#ee7fac}.tipos .t0{background:#8b95a5}
+.tipos .t4{background:#f2a600}.tipos .t5{background:#ee7fac}.tipos .t6{background:#008a17}.tipos .t0{background:#8b95a5}
 [data-tema="oscuro"] .tipos .t1{background:#338ced}[data-tema="oscuro"] .tipos .t2{background:#e76624}
 [data-tema="oscuro"] .tipos .t3{background:#00a888}[data-tema="oscuro"] .tipos .t4{background:#d28e05}
-[data-tema="oscuro"] .tipos .t5{background:#e24d8b}
+[data-tema="oscuro"] .tipos .t5{background:#e24d8b}[data-tema="oscuro"] .tipos .t6{background:#0aac23}
 .interruptor{display:flex;align-items:center;gap:14px;cursor:pointer;font-weight:600}
 .interruptor input{position:absolute;opacity:0;width:1px;height:1px}
 .interruptor .pista{flex:none;width:52px;height:30px;border-radius:15px;background:var(--tarjeta-2);border:1px solid var(--borde);position:relative;transition:background .15s}
@@ -316,14 +320,28 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 /* Uber: métricas */
 .cal-cab,.cal-dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cal-cab{margin-bottom:6px;font-size:12px;color:var(--suave);font-weight:600;text-align:center;padding:0 7px}
-.cal-semana{background:var(--tarjeta);border:1px solid var(--borde);border-radius:14px;padding:6px;margin-bottom:12px}
+.cal-semana{background:var(--tarjeta);border:1px solid var(--borde);border-radius:12px;padding:4px;margin-bottom:6px}
 .cal-semana button{font:inherit;box-shadow:none;width:auto}
-.cal-dias .cal-dia{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;padding:4px 0;border-radius:9px;background:var(--tarjeta-2);color:var(--texto);border:1px solid transparent}
+.cal-dias .cal-dia{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;min-height:40px;line-height:1.25;padding:2px 0;border-radius:9px;background:var(--tarjeta-2);color:var(--texto);border:1px solid transparent}
 .cal-dia b{font-size:15px}.cal-dia small{font-size:11px;color:var(--acento);font-weight:700;min-height:14px}
 .cal-dias .cal-dia.hoy{border-color:var(--acento)}
 .cal-dias .cal-dia.fuera{opacity:.4}
 .cal-dias .cal-dia:disabled{opacity:.3}
-.cal-semana .cal-total{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin-top:6px;min-height:44px;padding:8px 10px;border-radius:9px;background:var(--acento-suave);color:var(--texto);border:0;font-size:14px}
+.cal-dias .cal-dia.mejor{border:2px solid var(--acento);background:var(--acento-suave)}
+.cal-dias .cal-dia.mejor-mes{border:2px solid #b45309;background:#f59e0b;color:#1a1200}
+.cal-dia.mejor-mes small{color:#1a1200}
+.cal-ref{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;font-size:12px;color:var(--suave);margin:0 0 12px}
+.cal-ref>span{display:flex;align-items:center;gap:6px}
+.cal-ref i{width:12px;height:12px;border-radius:3px}
+.cal-ref i.mejor{border:2px solid var(--acento);background:var(--acento-suave)}
+.cal-ref i.mejor-mes{background:#f59e0b}
+.uber-tabla.viajes{font-size:13px;font-variant-numeric:tabular-nums;margin-top:8px}
+.uber-tabla.viajes th{font-size:11px;padding:4px 2px 8px;text-transform:uppercase}
+.uber-tabla.viajes td{padding:9px 2px;white-space:nowrap}
+.uber-tabla.viajes th:first-child,.uber-tabla.viajes td:first-child{text-align:center}
+.uber-tabla.viajes .cuadro{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:middle}
+.uber-tabla.viajes tr.uber-cancel td{color:var(--peligro,#dc2626)}
+.cal-semana .cal-total{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin-top:4px;min-height:34px;padding:4px 10px;border-radius:9px;background:var(--acento-suave);color:var(--texto);border:0;font-size:14px}
 .cal-total b{font-size:15px;white-space:nowrap}
 .uber-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
 .uber-tabs button{background:var(--tarjeta-2);color:var(--suave);border:1px solid var(--borde);min-height:44px}
@@ -1949,6 +1967,10 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (ganancia > 0) caja.append(filaUber("Ganancia", pesos(ganancia - total), true));      // sin ganancias cargadas no hay nada que restar
     caja.append(filaUber("GNC", pesos(gnc)), filaUber("Nafta", pesos(nafta)),
                 filaUber("Combustible por km", kmJornada > 0 ? pesos(total / kmJornada) : "—"));
+    // la lista de cargas va plegada
+    const detalle = elem("details", "comb-detalle");
+    detalle.append(elem("summary", "", "Mostrar detalle de cargas (" + cargas.length + ")"));
+    if (!sinLista) caja.append(detalle);
     (sinLista ? [] : cargas).forEach((c) => {
       const f = elem("div", "uber-fila");
       f.append(elem("span", "", (conFecha ? ddmm(c.dia) + " · " : "") + c.tipo));
@@ -1960,7 +1982,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         if (error) { mensaje("msgUberDias", errorUber(error), false); return; }
         cargarUberDias();
       });
-      der.append(x); f.append(der); caja.append(f);
+      der.append(x); f.append(der); detalle.append(f);
     });
     return caja;
   }
@@ -1989,7 +2011,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   }
 
   // Barra de porcentajes por tipo de viaje (Semana y Día). Cada tipo tiene siempre su mismo color.
-  const COLOR_TIPO = { "Uber X": 1, "Essential": 2, "Comfort": 3, "UberXL": 4, "Black": 5 };
+  const COLOR_TIPO = { "Uber X": 1, "Essential": 2, "Comfort": 3, "UberXL": 4, "Black": 5, "Prioridad": 6 };
   function barraTipos(viajes, caja) {
     caja.replaceChildren(); caja.hidden = true;
     const hechos = viajes.filter((v) => !v.cancelado), n = new Map();
@@ -2091,6 +2113,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     const cal = $("uberCalendario"); cal.replaceChildren();
     const cab = elem("div", "cal-cab"); ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].forEach((x) => cab.append(elem("span", "", x))); cal.append(cab);
     const delMes = [];
+    let mejorMes = 0;                                  // el día más alto del mes (solo días de este mes)
+    for (let d = ini; d <= fin; d = sumaDias(d, 1)) mejorMes = Math.max(mejorMes, cuentaDia(d, D).m.total);
     for (let lun = desde; lun <= fin; lun = sumaDias(lun, 7)) {
       const bloque = elem("div", "cal-semana"), fila = elem("div", "cal-dias"), semana = [];
       for (let i = 0; i < 7; i++) {
@@ -2103,6 +2127,13 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         b.addEventListener("click", () => irAlDia(dia));
         fila.append(b);
       }
+      const mejor = Math.max(...semana.map((c) => c.m.total));
+      semana.forEach((c, i) => {
+        if (!c.m.total) return;
+        const b = fila.children[i], delMesYa = c.dia >= ini && c.dia <= fin && c.m.total === mejorMes;
+        if (delMesYa) { b.classList.add("mejor-mes"); b.setAttribute("aria-label", b.getAttribute("aria-label") + " (el más alto del mes)"); }
+        else if (c.m.total === mejor) { b.classList.add("mejor"); b.setAttribute("aria-label", b.getAttribute("aria-label") + " (el más alto de la semana)"); }
+      });
       bloque.append(fila);
       if (lun <= hoy) {
         const S = sumarDias(semana), b = elem("button", "cal-total");
@@ -2112,6 +2143,13 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         bloque.append(b);
       }
       cal.append(bloque);
+    }
+    if (mejorMes) {
+      const ref2 = elem("div", "cal-ref");
+      for (const [clase, texto] of [["mejor", "Más alto de la semana"], ["mejor-mes", "Más alto del mes"]]) {
+        const x = elem("span", ""); x.append(elem("i", clase), elem("span", "", texto)); ref2.append(x);
+      }
+      cal.append(ref2);
     }
     const viajes = D.viajes.filter((v) => v.dia >= ini && v.dia <= fin), cargas = D.cargas.filter((c) => c.dia >= ini && c.dia <= fin);
     const S = sumarDias(delMes);
@@ -2150,6 +2188,31 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     extra.append(tarjetaCombustible(D.cargas, S.ganancia, S.kmJ, true));
   }
 
+  // Detalle de los viajes del día. La hora de Uber es la de cuando se aceptó el viaje; el fin es esa hora más lo que duró.
+  function tablaViajes(viajes) {
+    const tabla = elem("table", "uber-tabla viajes"), cab = elem("tr", ""), cuerpo = elem("tbody", ""), thead = elem("thead", "");
+    ["Tipo", "Inicio y fin", "T. tiempo", "Dist. km", "Importe"].forEach((x) => cab.append(elem("th", "", x)));
+    thead.append(cab);
+    const orden = (v) => (v.hora < "04:00" ? "1" : "0") + v.hora;       // el día de Uber arranca a las 4 AM
+    const fin = (v) => { const [h, m] = v.hora.split(":").map(Number), t = (h * 60 + m + Math.round(Number(v.segundos) / 60)) % 1440;
+                         return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
+    viajes.slice().sort((a, b) => orden(a).localeCompare(orden(b))).forEach((v) => {
+      const tr = elem("tr", v.cancelado ? "uber-cancel" : ""), tipo = elem("td", "");
+      const cuadro = elem("i", "cuadro t" + (COLOR_TIPO[v.tipo] || 0));
+      cuadro.title = v.tipo || "Sin tipo"; cuadro.setAttribute("role", "img"); cuadro.setAttribute("aria-label", cuadro.title);
+      tipo.append(cuadro); tr.append(tipo);
+      if (v.cancelado) { tr.append(elem("td", "", v.hora)); const c = elem("td", "", "cancelado"); c.colSpan = 3; tr.append(c); }
+      else {
+        const seg = Number(v.segundos);
+        [seg ? v.hora + " – " + fin(v) : v.hora, seg ? segMin(seg).replace(" min", "") : "—", dosDec(Number(v.km)), pesos(Number(v.ars))].forEach((x) => tr.append(elem("td", "", x)));
+      }
+      cuerpo.append(tr);
+    });
+    tabla.append(thead, cuerpo);
+    const caja = elem("div", "tipos"); caja.append(tabla);              // "tipos" da el color de cada cuadradito
+    return caja;
+  }
+
   async function pintarUberDia(dia, t) {
     const caja = $("uberDetalle"), extra = $("uberExtraDia");
     const [r, v, inc, cg, km, recs] = await Promise.all([
@@ -2185,7 +2248,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (kmGps !== null && kj === null) caja.append(elem("p", "ayuda", "El GPS registró solo " + dosDec(kmGps) + " km, menos que los km con pasajero: ese día quedó incompleto y no lo cuento como jornada."));
     const tipos = elem("div", "tipos uber-tipos-dia"); barraTipos(v.data, tipos); caja.append(tipos);
     if (m.conectadoMin) caja.append(elem("p", "ayuda", "Conectado " + horasMin(m.conectadoMin) + " · " + m.cantidad + " viajes"));
-    v.data.forEach((x) => caja.append(lineaViaje(x)));
+    if (v.data.length) caja.append(tablaViajes(v.data));
     inc.data.forEach((i) => caja.append(elem("p", "ayuda", "Incentivo " + i.hora + ": " + pesos(Number(i.ars)))));
     if (r.data || v.data.length || inc.data.length) {
       const borrar = elem("button", "secundario", "Borrar este día");
