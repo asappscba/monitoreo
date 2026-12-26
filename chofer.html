@@ -377,8 +377,6 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 .uber-kpi span{display:block;font-size:11.5px;color:var(--suave);letter-spacing:.4px}
 .uber-kpi b{font-size:18px}
 .uber-kpi.grande{grid-column:1 / -1}.uber-kpi.grande b{font-size:26px}
-.uber-viaje{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:6px 0;border-top:1px solid var(--borde)}
-.uber-viaje:first-child{border-top:0}.uber-viaje span:last-child{color:var(--suave);text-align:right}
 .uber-cancel{color:var(--error)}
 #uberTexto{white-space:pre-wrap;font-size:12px;color:var(--suave);max-height:240px;overflow:auto}
 
@@ -1599,12 +1597,6 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   const segMin = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min";
   function elem(tag, clase, texto) { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; }
   function kpi(titulo, valor, grande) { const k = elem("div", "uber-kpi" + (grande ? " grande" : "")); k.append(elem("span", "", titulo), elem("b", "", valor)); return k; }
-  function lineaViaje(v) {
-    const f = elem("div", "uber-viaje" + (v.cancelado ? " uber-cancel" : ""));
-    f.append(elem("span", "", v.hora + (v.cancelado ? " · cancelado" : " · " + pesos(Number(v.ars)))),
-             elem("span", "", v.cancelado ? "" : segMin(Number(v.segundos)) + " · " + dosDec(Number(v.km)) + " km"));
-    return f;
-  }
   function errorUber(error) {
     const m = String((error && error.message) || error || "");
     if (/relation .*uber_|does not exist|schema cache/i.test(m)) return "Falta correr " + (/uber_semanas/.test(m) ? "11-uber-semanas.sql" : "8-uber.sql") + " en Supabase (SQL Editor).";
@@ -1680,7 +1672,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       if (g.viajes.length) {
         const reales = g.viajes.filter((v) => !v.cancelado);
         bloque.append(elem("p", "ayuda", reales.length + " viaje" + (reales.length === 1 ? "" : "s") + " · suma " + pesos(reales.reduce((a, v) => a + v.ars, 0)) + (g.viajes.length > reales.length ? " · " + (g.viajes.length - reales.length) + " cancelado(s)" : "")));
-        g.viajes.slice().sort((a, b) => a.hora.localeCompare(b.hora)).forEach((v) => bloque.append(lineaViaje(v)));
+        bloque.append(tablaViajes(g.viajes));
       }
       g.inc.forEach((i) => bloque.append(elem("p", "ayuda", "Incentivo " + i.hora + ": " + pesos(i.ars))));
       caja.append(bloque);
