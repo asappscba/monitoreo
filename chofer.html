@@ -1539,7 +1539,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   function lineaViaje(v) {
     const f = elem("div", "uber-viaje" + (v.cancelado ? " uber-cancel" : ""));
     f.append(elem("span", "", v.hora + (v.cancelado ? " · cancelado" : " · " + pesos(Number(v.ars)))),
-             elem("span", "", v.cancelado ? "" : segMin(Number(v.segundos)) + " · " + dosDec(Number(v.km)) + " km"));
+             elem("span", "", v.cancelado ? "" : (v.tipo ? v.tipo + " · " : "") + segMin(Number(v.segundos)) + " · " + dosDec(Number(v.km)) + " km"));
     return f;
   }
   function errorUber(error) {
@@ -1677,13 +1677,21 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     try {
       const yo = usuario.id;
       const resumenes = L.resumenes.map((r) => ({ chofer: yo, dia: poner(r.dia), total: r.total, neta: r.neta, incentivos: r.incentivos, conectado_min: r.conectado_min, viajes: r.viajes }));
-      const viajes = L.viajes.map((v) => ({ chofer: yo, dia: poner(v.dia), hora: v.hora, ars: v.ars, segundos: v.segundos, km: v.km, dinamico: v.dinamico, efectivo: v.efectivo, cancelado: v.cancelado }));
+      const viajes = L.viajes.map((v) => ({ chofer: yo, dia: poner(v.dia), hora: v.hora, ars: v.ars, segundos: v.segundos, km: v.km, dinamico: v.dinamico, efectivo: v.efectivo, cancelado: v.cancelado, tipo: v.tipo || "" }));
       const incentivos = L.incentivos.map((i) => ({ chofer: yo, dia: poner(i.dia), hora: i.hora, ars: i.ars }));
       const semanas = L.semanas.map((s) => ({ chofer: yo, semana: s.semana, total: s.total, neta: s.neta, incentivos: s.incentivos, conectado_min: s.conectado_min, viajes: s.viajes }));
       let e;
       if (semanas.length) ({ error: e } = await sb.from("uber_semanas").upsert(semanas, { onConflict: "chofer,semana" }));
       if (!e && resumenes.length) ({ error: e } = await sb.from("uber_dias").upsert(resumenes, { onConflict: "chofer,dia" }));
       if (!e && viajes.length) ({ error: e } = await sb.from("uber_viajes").upsert(viajes, { onConflict: "chofer,dia,hora,ars,cancelado", ignoreDuplicates: true }));
+      // Los viajes que ya estaban guardados sin tipo lo completan al volver a cargar su captura
+      const porTipo = new Map();
+      viajes.filter((v) => v.tipo).forEach((v) => { const k = v.dia + "|" + v.tipo; if (!porTipo.has(k)) porTipo.set(k, []); porTipo.get(k).push(v.hora); });
+      for (const [k, horas] of porTipo) {
+        if (e) break;
+        const [dia, tipo] = k.split("|");
+        ({ error: e } = await sb.from("uber_viajes").update({ tipo }).eq("dia", dia).in("hora", horas).eq("tipo", "").eq("cancelado", false));
+      }
       if (!e && incentivos.length) ({ error: e } = await sb.from("uber_incentivos").upsert(incentivos, { onConflict: "chofer,dia,hora,ars", ignoreDuplicates: true }));
       if (e) { mensaje("msgUberGuardar", errorUber(e), false); return; }
       uberLeido = null; uberLecturas = []; uberTextos = []; $("uberRevisar").hidden = true;
@@ -1902,11 +1910,18 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     return c;
   }
 
+  // Cuántos viajes y cuánta plata dejó cada tipo (Essential, Uber X, Comfort…)
+  function filasPorTipo(viajes) {
+    const t = new Map();
+    viajes.filter((v) => !v.cancelado && v.tipo).forEach((v) => { const x = t.get(v.tipo) || [0, 0]; t.set(v.tipo, [x[0] + 1, x[1] + Number(v.ars)]); });
+    return [...t].sort((a, b) => b[1][1] - a[1][1]).map(([tipo, [n, ars]]) => filaUber(tipo, n + (n === 1 ? " viaje · " : " viajes · ") + pesos(ars)));
+  }
+
   async function pintarUberSemana(ref, t) {
     const lun = lunesDe(ref), dom = sumaDias(lun, 6);
     const [dias, viajes, cg, km, recs, sem] = await Promise.all([
       sb.from("uber_dias").select("*").gte("dia", lun).lte("dia", dom),
-      sb.from("uber_viajes").select("dia,hora,segundos,ars,km,cancelado").gte("dia", lun).lte("dia", dom),
+      sb.from("uber_viajes").select("dia,hora,segundos,ars,km,cancelado,tipo").gte("dia", lun).lte("dia", dom),
       sb.from("uber_cargas").select("*").gte("dia", lun).lte("dia", dom).order("dia"),
       sb.from("uber_km").select("dia,km").gte("dia", lun).lte("dia", dom),
       pedirRecorridos(lun, dom),
@@ -1959,6 +1974,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       if (kmJ > 0) caja.append(filaUber("Km de la jornada", dosDec(kmJ) + " km"), filaUber("Km en vacío", dosDec(Math.max(0, kmJ - kmPasConGps)) + " km"),
                                filaUber("Por km de la jornada", pesos(gananciaConGps / kmJ)));
       if (incentivos) caja.append(filaUber("Incentivos", pesos(incentivos)));
+      caja.append(...filasPorTipo(viajes.data));
     }
     const deUber = sinError(sem)[0];
     if (deUber) extra.append(tarjetaSemanaUber(deUber, ganancia, nViajes));
@@ -1992,7 +2008,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
                kpi("Por hora conectado", pesos(m.porHora)), kpi("Por km con pasajero", pesos(m.porKm)),
                kpi("Km con pasajero", dosDec(m.km) + " km"), kpi("Incentivos", pesos(m.incentivos)), kpi("Cancelados", String(m.cancelados)));
       if (kj !== null) k.append(kpi("Km de la jornada", dosDec(kj) + " km"), kpi("Km en vacío", dosDec(Math.max(0, kj - m.km)) + " km"));
-      caja.append(k);
+      caja.append(k, ...filasPorTipo(v.data));
     } else if (kj !== null) {
       const k = elem("div", "uber-kpis"); k.append(kpi("Km de la jornada", dosDec(kj) + " km", true)); caja.append(k);
     }

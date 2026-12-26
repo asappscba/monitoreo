@@ -199,6 +199,14 @@
     };
   }
 
+  // Tipo de viaje como lo escribe Uber ("Essential · 6 min 14 seg · 3.29 km"). Vacío si no se reconoce.
+  var TIPOS = [[/uber ?xl\b/, "UberXL"], [/uber ?x\b/, "Uber X"], [/essential/, "Essential"], [/com(f|t)ort/, "Comfort"],
+               [/black/, "Black"], [/priority/, "Priority"], [/flash/, "Flash"], [/\bmoto\b/, "Moto"], [/\btaxi\b/, "Taxi"]];
+  function tipoDeViaje(antes) {
+    for (var i = 0; i < TIPOS.length; i++) if (TIPOS[i][0].test(antes)) return TIPOS[i][1];
+    return "";
+  }
+
   // ---------- lectura de viajes ----------
   function leer(lineas, hoy) {
     hoy = hoy || diaDeUber();
@@ -231,7 +239,7 @@
         return;
       }
       if (precio === 0 && resto.indexOf("cancel") >= 0) {
-        viajes.push({ dia: fdia, hora: hora, ars: 0, segundos: 0, km: 0, dinamico: 0, efectivo: 0, cancelado: true });
+        viajes.push({ dia: fdia, hora: hora, ars: 0, segundos: 0, km: 0, dinamico: 0, efectivo: 0, cancelado: true, tipo: "" });
         return;
       }
       var mm = RE_MINUTOS.exec(resto);
@@ -240,7 +248,8 @@
       var km = mk ? distancia(mk[1], segundos || 0) : null;
       if (mm || km !== null || resto.indexOf("essential") >= 0 || resto.indexOf("uber") >= 0) {
         if (precio <= 0) return;
-        viajes.push({ dia: fdia, hora: hora, ars: precio, segundos: segundos || 0, km: km || 0, dinamico: dinamico, efectivo: efectivo, cancelado: false });
+        viajes.push({ dia: fdia, hora: hora, ars: precio, segundos: segundos || 0, km: km || 0, dinamico: dinamico, efectivo: efectivo, cancelado: false,
+          tipo: tipoDeViaje(mm ? resto.slice(0, mm.index) : resto.slice(0, 60)) });
       }
     }
 
