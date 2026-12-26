@@ -638,7 +638,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
           <button id="btnUberDescartar" type="button" class="secundario">Descartar</button>
         </div>
         <p id="msgUberGuardar" class="msg" role="status"></p>
-        <details style="margin-top:10px"><summary class="ayuda">Ver el texto que leyó</summary><pre id="uberTexto"></pre></details>
+        <details style="margin-top:10px"><summary class="ayuda">Ver el texto que leyó</summary><button id="btnCopiarTexto" type="button" class="secundario" style="margin:8px 0">Copiar texto</button><p id="msgCopiar" class="msg" role="status"></p><pre id="uberTexto" style="-webkit-user-select:text;user-select:text"></pre></details>
       </div>
       <div id="uberSinDatos" class="tarjeta" hidden>
         <span class="eyebrow">Imágenes sin datos</span>
@@ -1739,6 +1739,19 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       mensaje("msgUber", falta ? "Para cargar capturas hace falta instalar la versión nueva de la app (descargar.html)." : "No pude leer la captura: " + ((e && e.message) || e), false);
     } finally { ocultarLeyendo(); $("btnUberCargar").disabled = false; }
   }
+  // copiar lo que leyó el lector, para mandarlo cuando algo no se reconoce
+  $("btnCopiarTexto").addEventListener("click", async () => {
+    const texto = $("uberTexto").textContent;
+    let ok = false;
+    try { await navigator.clipboard.writeText(texto); ok = true; }
+    catch (e) {                                   // celulares sin portapapeles web: se copia desde un cuadro oculto
+      const t = elem("textarea", ""); t.value = texto; t.style.position = "fixed"; t.style.opacity = "0";
+      document.body.append(t); t.select();
+      try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+      t.remove();
+    }
+    mensaje("msgCopiar", ok ? "Copiado. Ahora pegalo donde quieras (dejá apretado y tocá Pegar)." : "No pude copiarlo.", ok);
+  });
   $("btnUberCargar").addEventListener("click", cargarCaptura);
   $("uberDiaSin").addEventListener("change", () => { if (uberLeido) pintarRevision(); });
   $("btnUberOtra").addEventListener("click", cargarCaptura);
