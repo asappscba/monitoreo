@@ -51,9 +51,20 @@ public class UbicacionService extends Service implements LocationListener {
     private final Runnable cadaMedioMinuto = new Runnable() {
         @Override public void run() {
             recorridos.revisar();                // cierra el recorrido si el auto lleva 5 minutos quieto
+            if (tocaApagar()) return;
             reloj.postDelayed(this, 30_000);
         }
     };
+
+    /** "Auto encendido": si hace rato que se bajó del auto, se apaga solo. */
+    private boolean tocaApagar() {
+        SharedPreferences p = prefs(this);
+        long cuando = p.getLong("apagarEn", 0L);
+        if (cuando == 0L || System.currentTimeMillis() < cuando) return false;
+        p.edit().remove("apagarEn").putBoolean("activo", false).apply();
+        stopSelf();
+        return true;
+    }
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -138,6 +149,12 @@ public class UbicacionService extends Service implements LocationListener {
         if (System.currentTimeMillis() - l.getTime() > 60_000) return;          // lectura vieja
         sumarKm(l);
         recorridos.punto(l);
+        // Por movimiento, Android a veces avisa "bajaste" con el auto andando: si sigue a más de 15 km/h, se posterga
+        SharedPreferences p = prefs(this);
+        if (p.getBoolean("autoMov", false) && p.getLong("apagarEn", 0L) > 0L && l.hasSpeed() && l.getSpeed() > 4f) {
+            p.edit().putLong("apagarEn", System.currentTimeMillis() + Auto.ESPERA_APAGAR_MS).apply();
+        }
+        if (tocaApagar()) return;
         long ahora = SystemClock.elapsedRealtime();
         if (ahora - ultimoEnvioReloj < CADA_MS - 1_000) return;                 // no mandar más seguido que cada ~10 s
         ultimoEnvioReloj = ahora;
