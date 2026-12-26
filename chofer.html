@@ -183,16 +183,17 @@ body.en-pantalla .barra .titulo::before{display:none}
 .opciones .opcion::after{content:"›";margin-left:auto;font-size:24px;color:var(--suave)}
 .opciones .tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--tarjeta-2);flex:none}
 #cajaBT{margin-top:12px}
+.uber-tipos-dia{margin:16px 0}
 .tipos-barra{display:flex;gap:2px;height:18px;border-radius:4px;overflow:hidden;margin:12px 0}
 .tipos-barra span{flex-basis:0;min-width:4px}
 .tipos-leyenda{display:flex;flex-wrap:wrap;gap:8px 16px}
 .tipos-item{display:flex;align-items:center;gap:6px}
 .tipos-item i{width:12px;height:12px;border-radius:3px;flex:none}
-#uberTipos .t1{background:#257de0}#uberTipos .t2{background:#f47230}#uberTipos .t3{background:#00b894}
-#uberTipos .t4{background:#f2a600}#uberTipos .t5{background:#ee7fac}#uberTipos .t0{background:#8b95a5}
-[data-tema="oscuro"] #uberTipos .t1{background:#338ced}[data-tema="oscuro"] #uberTipos .t2{background:#e76624}
-[data-tema="oscuro"] #uberTipos .t3{background:#00a888}[data-tema="oscuro"] #uberTipos .t4{background:#d28e05}
-[data-tema="oscuro"] #uberTipos .t5{background:#e24d8b}
+.tipos .t1{background:#257de0}.tipos .t2{background:#f47230}.tipos .t3{background:#00b894}
+.tipos .t4{background:#f2a600}.tipos .t5{background:#ee7fac}.tipos .t0{background:#8b95a5}
+[data-tema="oscuro"] .tipos .t1{background:#338ced}[data-tema="oscuro"] .tipos .t2{background:#e76624}
+[data-tema="oscuro"] .tipos .t3{background:#00a888}[data-tema="oscuro"] .tipos .t4{background:#d28e05}
+[data-tema="oscuro"] .tipos .t5{background:#e24d8b}
 .interruptor{display:flex;align-items:center;gap:14px;cursor:pointer;font-weight:600}
 .interruptor input{position:absolute;opacity:0;width:1px;height:1px}
 .interruptor .pista{flex:none;width:52px;height:30px;border-radius:15px;background:var(--tarjeta-2);border:1px solid var(--borde);position:relative;transition:background .15s}
@@ -632,12 +633,12 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       <div id="uberVistaSemana">
         <div class="tarjeta">
           <table class="uber-tabla">
-            <thead><tr><th>Día</th><th>Viajes</th><th>Km</th><th>Ganancia</th></tr></thead>
+            <thead><tr><th>Día</th><th>Viajes</th><th>Km</th><th>Recaudación</th></tr></thead>
             <tbody id="uberFilas"></tbody>
             <tfoot id="uberTotal"></tfoot>
           </table>
         </div>
-        <div class="tarjeta" id="uberTipos" hidden></div>
+        <div class="tarjeta tipos" id="uberTipos" hidden></div>
         <div id="uberResumen" class="tarjeta"></div>
         <div id="uberExtra"></div>
       </div>
@@ -1612,7 +1613,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       const bloque = elem("div", "");
       bloque.append(elem("span", "eyebrow", "Semana " + ddmm(s.semana) + " al " + ddmm(sumaDias(s.semana, 6))));
       const k = elem("div", "uber-kpis");
-      k.append(kpi("Ganancias de la semana", pesos(s.total), true), kpi("Tarifa neta", pesos(s.neta)), kpi("Incentivos", pesos(s.incentivos)),
+      k.append(kpi("Recaudación de la semana", pesos(s.total), true), kpi("Tarifa neta", pesos(s.neta)), kpi("Incentivos", pesos(s.incentivos)),
                kpi("Conectado", horasMin(s.conectado_min)), kpi("Viajes", String(s.viajes)));
       bloque.append(k); caja.append(bloque);
     });
@@ -1621,7 +1622,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       bloque.append(elem("span", "eyebrow", dia === "?" ? "Día sin fecha" : diaLindo(dia)));
       if (g.res) {
         const k = elem("div", "uber-kpis");
-        k.append(kpi("Ganancias totales", pesos(g.res.total), true), kpi("Tarifa neta", pesos(g.res.neta)), kpi("Incentivos", pesos(g.res.incentivos)),
+        k.append(kpi("Recaudación total", pesos(g.res.total), true), kpi("Tarifa neta", pesos(g.res.neta)), kpi("Incentivos", pesos(g.res.incentivos)),
                  kpi("Conectado", horasMin(g.res.conectado_min)), kpi("Viajes", String(g.res.viajes)));
         bloque.append(k);
       }
@@ -1879,7 +1880,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (!cargas.length) { caja.append(elem("p", "ayuda", "Todavía no cargaste combustible en este período.")); return caja; }
     const suma = (tipo) => cargas.filter((c) => c.tipo === tipo).reduce((a, c) => a + Number(c.ars), 0);
     const gnc = suma("GNC"), nafta = suma("Nafta"), total = gnc + nafta;
-    if (ganancia > 0) caja.append(filaUber("Te queda", pesos(ganancia - total), true));      // sin ganancias cargadas no hay nada que restar
+    if (ganancia > 0) caja.append(filaUber("Ganancia", pesos(ganancia - total), true));      // sin ganancias cargadas no hay nada que restar
     caja.append(filaUber("GNC", pesos(gnc)), filaUber("Nafta", pesos(nafta)),
                 filaUber("Combustible por km", kmJornada > 0 ? pesos(total / kmJornada) : "—"));
     cargas.forEach((c) => {
@@ -1903,12 +1904,12 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     const c = elem("div", "tarjeta");
     const falta = (n, f) => Math.abs(n) < 1 ? "Coincide" : (n > 0 ? "Faltan " : "Sobran ") + f(Math.abs(n));
     c.append(elem("span", "eyebrow", "Según Uber, la semana"),
-             filaUber("Ganancias totales", pesos(Number(s.total)), true),
+             filaUber("Recaudación según Uber", pesos(Number(s.total)), true),
              filaUber("Tarifa neta", pesos(Number(s.neta))),
              filaUber("Incentivos", pesos(Number(s.incentivos))),
              filaUber("Viajes", String(s.viajes)),
              filaUber("Conectado", horasMin(s.conectado_min)),
-             filaUber("Ganancia en tus días", falta(Number(s.total) - ganancia, pesos)),
+             filaUber("Recaudación en tus días", falta(Number(s.total) - ganancia, pesos)),
              filaUber("Viajes en tus días", falta(Number(s.viajes) - nViajes, String)));
     const b = elem("button", "secundario", "Borrar este resumen");
     b.type = "button"; b.style.marginTop = "12px";
@@ -1921,10 +1922,10 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     return c;
   }
 
-  // Barra de porcentajes por tipo de viaje (vista Semana). Cada tipo tiene siempre su mismo color.
+  // Barra de porcentajes por tipo de viaje (Semana y Día). Cada tipo tiene siempre su mismo color.
   const COLOR_TIPO = { "Uber X": 1, "Essential": 2, "Comfort": 3, "UberXL": 4, "Black": 5 };
-  function barraTipos(viajes) {
-    const caja = $("uberTipos"); caja.replaceChildren(); caja.hidden = true;
+  function barraTipos(viajes, caja) {
+    caja.replaceChildren(); caja.hidden = true;
     const hechos = viajes.filter((v) => !v.cancelado), n = new Map();
     let sin = 0;
     hechos.forEach((v) => { if (!v.tipo) { sin++; return; } const k = COLOR_TIPO[v.tipo] ? v.tipo : "Otros"; n.set(k, (n.get(k) || 0) + 1); });
@@ -1983,7 +1984,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     const pie = $("uberTotal"); pie.replaceChildren();
     const tr = elem("tr", ""); ["Total", String(nViajes), dosDec(kmTabla), pesos(ganancia)].forEach((txt) => tr.append(elem("td", "", txt))); pie.append(tr);
 
-    barraTipos(viajes.data);
+    barraTipos(viajes.data, $("uberTipos"));
     const caja = $("uberResumen"); caja.replaceChildren();
     const extra = $("uberExtra"); extra.replaceChildren();
     if (nViajes === 0 && ganancia === 0) {
@@ -1992,7 +1993,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     } else {
       const m = UBER.metricas(viajes.data, { total: ganancia, conectado_min: conectado, incentivos: incentivos });
       const montos = viajes.data.filter((v) => !v.cancelado).map((v) => Number(v.ars));
-      caja.append(filaUber("Ganancia", pesos(ganancia), true),
+      caja.append(filaUber("Recaudación", pesos(ganancia), true),
                   filaUber("Viajes", nViajes + (m.cancelados ? " (+" + m.cancelados + " cancel.)" : "")),
                   filaUber("Promedio por viaje", pesos(m.promedio)));
       if (montos.length) caja.append(filaUber("Mejor / más chico", pesos(Math.max(...montos)) + " / " + pesos(Math.min(...montos))));
@@ -2033,13 +2034,15 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       const k = elem("div", "uber-kpis");
       k.append(kpi("Total del día", pesos(m.total), true), kpi("Suma de los viajes", pesos(m.suma)), kpi("Promedio por viaje", pesos(m.promedio)),
                kpi("Por hora conectado", pesos(m.porHora)), kpi("Por km con pasajero", pesos(m.porKm)),
-               kpi("Km con pasajero", dosDec(m.km) + " km"), kpi("Incentivos", pesos(m.incentivos)), kpi("Cancelados", String(m.cancelados)));
+               kpi("Km con pasajero", dosDec(m.km) + " km"), kpi("Incentivos", pesos(m.incentivos)), kpi("Cancelados", String(m.cancelados)),
+               kpi("Combustible", pesos(cargas.reduce((a, c) => a + Number(c.ars), 0))));
       if (kj !== null) k.append(kpi("Km de la jornada", dosDec(kj) + " km"), kpi("Km en vacío", dosDec(Math.max(0, kj - m.km)) + " km"));
       caja.append(k);
     } else if (kj !== null) {
       const k = elem("div", "uber-kpis"); k.append(kpi("Km de la jornada", dosDec(kj) + " km", true)); caja.append(k);
     }
     if (kmGps !== null && kj === null) caja.append(elem("p", "ayuda", "El GPS registró solo " + dosDec(kmGps) + " km, menos que los km con pasajero: ese día quedó incompleto y no lo cuento como jornada."));
+    const tipos = elem("div", "tipos uber-tipos-dia"); barraTipos(v.data, tipos); caja.append(tipos);
     if (m.conectadoMin) caja.append(elem("p", "ayuda", "Conectado " + horasMin(m.conectadoMin) + " · " + m.cantidad + " viajes"));
     v.data.forEach((x) => caja.append(lineaViaje(x)));
     inc.data.forEach((i) => caja.append(elem("p", "ayuda", "Incentivo " + i.hora + ": " + pesos(Number(i.ars)))));
