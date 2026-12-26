@@ -72,7 +72,7 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .tarjeta>h2:first-child{margin-top:0}
 .eyebrow{display:block;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--suave);margin:0 0 10px}
 label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
-input{font:inherit;width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--borde);border-radius:12px;background:var(--campo);color:var(--texto);transition:border-color .15s}
+input,select{font:inherit;width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--borde);border-radius:12px;background:var(--campo);color:var(--texto);transition:border-color .15s}
 input:focus{border-color:var(--acento);outline:none;box-shadow:0 0 0 3px var(--acento-suave)}
 .ayuda{font-size:13px;color:var(--suave);margin:6px 0 0}
 button,.boton{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:15px;font-weight:700;min-height:48px;padding:10px 18px;border:0;border-radius:12px;background:var(--acento);color:var(--sobre-acento);cursor:pointer;text-decoration:none;margin-top:14px;white-space:nowrap}
@@ -177,6 +177,12 @@ body.en-pantalla .barra .titulo::before{display:none}
 .lista button{margin-top:8px;min-height:40px;padding:8px 14px;font-size:14px}
 .vacio{font-size:14px;color:var(--suave);margin:0}
 #msgConsola:empty{display:none}
+.opciones{padding:6px}
+.opciones .opcion{display:flex;align-items:center;gap:14px;min-height:60px;padding:8px 10px;border-radius:12px;color:var(--texto);text-decoration:none;font-weight:600}
+.opciones .opcion + .opcion{border-top:1px solid var(--borde)}
+.opciones .opcion::after{content:"›";margin-left:auto;font-size:24px;color:var(--suave)}
+.opciones .tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--tarjeta-2);flex:none}
+#cajaBT{margin-top:12px}
 .interruptor{display:flex;align-items:center;gap:14px;cursor:pointer;font-weight:600}
 .interruptor input{position:absolute;opacity:0;width:1px;height:1px}
 .interruptor .pista{flex:none;width:52px;height:30px;border-radius:15px;background:var(--tarjeta-2);border:1px solid var(--borde);position:relative;transition:background .15s}
@@ -494,9 +500,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     </div>
     <div class="cajon-rotulo">Menú</div>
     <a class="item" href="#perfil" data-pantalla="perfil"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span> Perfil</a>
-    <a class="item" href="#mapas" data-pantalla="mapas"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span> Mapa</a>
+    <a class="item" href="#config" data-pantalla="config"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></span> Configuración</a>
     <a class="item" href="#uber" data-pantalla="uber"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-7M22 20H2"/></svg></span> Uber</a>
-    <a class="item" href="#traccar" data-pantalla="traccar"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="2"/><path d="M12 13v8M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg></span> Ubicación del auto</a>
     <a class="item" href="#qr" data-pantalla="qr"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20.5 14v.01M14 20.5h.01M17.5 20.5h3v-3"/></svg></span> Mi QR</a>
     <a class="item" id="menuConsola" href="#consola" data-pantalla="consola" hidden><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></svg></span> Consola de choferes</a>
     <div class="sep"></div>
@@ -504,6 +509,46 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     <div class="cajon-pie"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6l-8-3z"/><circle cx="12" cy="11" r="3"/><path d="M12 5.5v2.5M12 14v2.5M6.5 11H9M15 11h2.5"/></svg> TRACKING SYSTEM</div>
     <div class="cajon-version" id="versionPanel"></div>
   </nav>
+
+  <!-- Configuración: los ajustes juntos -->
+  <section id="pantalla_config" class="pantalla" hidden>
+    <div class="contenido">
+      <div class="tarjeta opciones">
+    <a class="opcion" href="#mapas"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></span> Mapa</a>
+    <a class="opcion" href="#traccar"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11" r="2"/><path d="M12 13v8M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.6 4.6a9 9 0 0 0 0 12.8M18.4 4.6a9 9 0 0 1 0 12.8"/></svg></span> Ubicación del auto</a>
+    <a class="opcion" href="#auto"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg></span> Auto encendido</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Auto encendido: prender la ubicación sola al subir al auto -->
+  <section id="pantalla_auto" class="pantalla" hidden>
+    <div class="contenido">
+      <div class="tarjeta">
+        <p class="ayuda" style="margin-top:0">Para que no te quedes sin registro de ningún recorrido: la app puede prender la ubicación sola cuando subís al auto, y apagarla 10 minutos después de que bajás.</p>
+        <p id="autoNoApp" class="ayuda" hidden></p>
+      </div>
+      <div class="tarjeta">
+        <span class="eyebrow">Por Bluetooth</span>
+        <p class="ayuda">Si tu auto tiene Bluetooth: cuando el celular se conecta, se enciende el registro. Es la forma más segura.</p>
+        <label class="interruptor"><input type="checkbox" id="swBT" disabled><span class="pista" aria-hidden="true"></span><span>Encender con el Bluetooth del auto</span></label>
+        <div id="cajaBT" hidden>
+          <label for="selBT">¿Cuál es tu auto?</label>
+          <select id="selBT"></select>
+          <p class="ayuda">Si no aparece, emparejalo primero en el Bluetooth del celular y volvé a entrar acá.</p>
+        </div>
+      </div>
+      <div class="tarjeta">
+        <span class="eyebrow">Por movimiento</span>
+        <p class="ayuda">Si tu auto no tiene Bluetooth, podemos detectar que estás en un vehículo y encender el registro. Puede tardar un par de minutos, y también se enciende si viajás en colectivo o en otro auto.</p>
+        <label class="interruptor"><input type="checkbox" id="swMov" disabled><span class="pista" aria-hidden="true"></span><span>Encender cuando detecte que voy en auto</span></label>
+      </div>
+      <div class="tarjeta">
+        <p class="ayuda" style="margin:0">Podés dejar las dos prendidas: con una sola señal se enciende, y se apaga cuando ninguna dice que estás en el auto.</p>
+        <p id="msgAuto" class="msg" role="status"></p>
+      </div>
+    </div>
+  </section>
 
   <!-- Perfil -->
   <!-- Mapa: estilo del mapa (acá van también los demás ajustes del mapa) -->
@@ -891,8 +936,68 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     });
   }
 
+  // ---------- Auto encendido (solo en la app; ver Auto.java) ----------
+  const esVieja = (e) => /not implemented|UNIMPLEMENTED/i.test(String((e && e.message) || e)) || (e && e.code === "UNIMPLEMENTED");
+  function autoNoDisponible(texto) {
+    $("autoNoApp").textContent = texto; $("autoNoApp").hidden = false;
+    $("swBT").disabled = $("swMov").disabled = true; $("cajaBT").hidden = true;
+  }
+  async function listarBT(elegido) {
+    const r = await ubic().dispositivosBluetooth();
+    const sel = $("selBT"); sel.replaceChildren(new Option("Elegí tu auto…", ""));
+    r.lista.forEach((d) => sel.add(new Option(d.nombre, d.mac)));
+    sel.value = r.lista.some((d) => d.mac === elegido) ? elegido : "";
+    $("cajaBT").hidden = false;
+    if (!r.lista.length) mensaje("msgAuto", r.prendido ? "No hay ningún aparato Bluetooth emparejado." : "Prendé el Bluetooth del celular.", false);
+  }
+  function pintarAuto(a) {
+    $("swBT").checked = a.bt; $("swMov").checked = a.mov;
+    if ((a.bt || a.mov) && !a.ubicacion) mensaje("msgAuto", "Falta el permiso de ubicación todo el tiempo: entrá a Ubicación del auto y tocá Activar una vez.", false);
+  }
+  async function abrirAuto() {
+    $("msgAuto").textContent = ""; $("autoNoApp").hidden = true;
+    const u = ubic();
+    if (!u) { autoNoDisponible("Esto funciona solo en la app de Android."); return; }
+    try {
+      const a = await u.autoEstado();
+      $("swBT").disabled = $("swMov").disabled = false;
+      $("cajaBT").hidden = true;
+      pintarAuto(a);
+      if (a.bt) await listarBT(a.btMac);
+    } catch (e) {
+      if (esVieja(e)) autoNoDisponible("Para usar esto hace falta instalar la versión nueva de la app.");
+      else mensaje("msgAuto", "No se pudo: " + ((e && e.message) || e), false);
+    }
+  }
+  async function configurarAuto(cambio, listo) {
+    const token = await tokenUbic();
+    if (!token) { mensaje("msgAuto", "No pude leer tu código. Revisá internet y probá de nuevo.", false); return; }
+    try {
+      const a = await ubic().autoConfigurar({ ...cambio, url: urlTraccar(), token });
+      $("msgAuto").textContent = "";
+      pintarAuto(a);
+      if (cambio.mov && !a.mov) mensaje("msgAuto", "Sin el permiso de actividad física no puedo detectar el movimiento.", false);
+      else if (a.ubicacion) mensaje("msgAuto", listo, true);
+    } catch (e) { mensaje("msgAuto", "No se pudo: " + ((e && e.message) || e), false); }
+  }
+  $("swBT").addEventListener("change", async () => {
+    if (!$("swBT").checked) { $("cajaBT").hidden = true; configurarAuto({ bt: false }, "Bluetooth apagado."); return; }
+    try { await listarBT($("selBT").value); }       // queda prendido recién al elegir el auto
+    catch (e) { $("swBT").checked = false; mensaje("msgAuto", "No se pudo: " + ((e && e.message) || e), false); }
+  });
+  $("selBT").addEventListener("change", () => {
+    const sel = $("selBT");
+    if (!sel.value) return;
+    const nombre = sel.options[sel.selectedIndex].text;
+    configurarAuto({ bt: true, mac: sel.value, nombre }, "Listo. La próxima vez que el celular se conecte a " + nombre + ", se enciende solo.");
+  });
+  $("swMov").addEventListener("change", () => {
+    const si = $("swMov").checked;
+    configurarAuto({ mov: si }, si ? "Listo. Se enciende cuando detecte que vas en auto." : "Detección por movimiento apagada.");
+  });
+
   // ---------- Navegación entre pantallas (con el botón "atrás" del celular) ----------
-  const PANTALLAS = { perfil: "Perfil", mapas: "Mapa", uber: "Uber", traccar: "Ubicación del auto", qr: "Mi QR", consola: "Consola de choferes" };
+  const PANTALLAS = { perfil: "Perfil", config: "Configuración", mapas: "Mapa", uber: "Uber", traccar: "Ubicación del auto", auto: "Auto encendido", qr: "Mi QR", consola: "Consola de choferes" };
   const tiene = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   function abrirCajon() { $("cajon").classList.add("abierto"); $("velo").hidden = false; }
@@ -918,7 +1023,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     $("tituloBarra").textContent = h ? PANTALLAS[h] : "TRACKING SYSTEM";
     document.body.classList.toggle("en-pantalla", h !== "");          // barra sólida en las pantallas del menú
     for (const a of document.querySelectorAll("#cajon a.item")) {      // marca en el menú dónde estás
-      if (a.dataset.pantalla === h) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      if (a.dataset.pantalla === h || (a.dataset.pantalla === "config" && ["mapas", "traccar", "auto"].includes(h))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
     cerrarCajon();
     if (h === "" && mapa) setTimeout(ajustarGiro, 60);
@@ -927,6 +1032,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     if (h === "traccar") refrescarApp();
     if (h === "mapas") { dibujarEstilosMapa(); dibujarPunteros(); }
     if (h === "uber") cargarUberDias();
+    if (h === "auto") abrirAuto();
   }
   window.addEventListener("hashchange", enrutar);
   $("cajon").addEventListener("click", (e) => { if (e.target.closest("a.item")) cerrarCajon(); });

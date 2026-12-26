@@ -14,6 +14,9 @@ public class ArranqueReceiver extends BroadcastReceiver {
         String accion = intent.getAction();
         // Al prender el celular o después de instalar una versión nueva de la app
         if (!Intent.ACTION_BOOT_COMPLETED.equals(accion) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(accion)) return;
+        // al reiniciar no se sabe si está en el auto, y la detección de movimiento hay que pedirla de nuevo
+        UbicacionService.prefs(context).edit().remove("enBT").remove("enMov").apply();
+        Auto.registrarMovimiento(context);
         if (!UbicacionService.prefs(context).getBoolean("activo", false)) return;
         try {
             ContextCompat.startForegroundService(context, new Intent(context, UbicacionService.class));

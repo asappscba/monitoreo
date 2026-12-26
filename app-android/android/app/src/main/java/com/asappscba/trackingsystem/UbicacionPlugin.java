@@ -63,7 +63,9 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
     permissions = {
         @Permission(alias = "ubicacion", strings = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}),
         @Permission(alias = "segundoPlano", strings = {Manifest.permission.ACCESS_BACKGROUND_LOCATION}),
-        @Permission(alias = "avisos", strings = {Manifest.permission.POST_NOTIFICATIONS})
+        @Permission(alias = "avisos", strings = {Manifest.permission.POST_NOTIFICATIONS}),
+        @Permission(alias = "bluetooth", strings = {Manifest.permission.BLUETOOTH_CONNECT}),
+        @Permission(alias = "movimiento", strings = {Manifest.permission.ACTIVITY_RECOGNITION})
     }
 )
 public class UbicacionPlugin extends Plugin {
@@ -117,7 +119,7 @@ public class UbicacionPlugin extends Plugin {
             return;
         }
         UbicacionService.prefs(getContext()).edit()
-                .putString("url", url).putString("token", token).putBoolean("activo", true).apply();
+                .putString("url", url).putString("token", token).putBoolean("activo", true).remove("apagarEn").apply();
         boolean silencioso = Boolean.TRUE.equals(call.getBoolean("silencioso", false));
         if (!tieneFina()) {
             if (silencioso) { call.resolve(estado()); return; }
@@ -161,9 +163,94 @@ public class UbicacionPlugin extends Plugin {
 
     @PluginMethod
     public void detener(PluginCall call) {
-        UbicacionService.prefs(getContext()).edit().putBoolean("activo", false).apply();
+        UbicacionService.prefs(getContext()).edit().putBoolean("activo", false).remove("apagarEn").apply();
         getContext().stopService(new Intent(getContext(), UbicacionService.class));
         call.resolve(estado());
+    }
+
+    // ---------- "Auto encendido" (ver Auto.java) ----------
+    private boolean tieneBluetooth() { return Build.VERSION.SDK_INT < 31 || tiene(Manifest.permission.BLUETOOTH_CONNECT); }
+    private boolean tieneMovimiento() { return Build.VERSION.SDK_INT < 29 || tiene(Manifest.permission.ACTIVITY_RECOGNITION); }
+
+    private JSObject auto() {
+        SharedPreferences p = UbicacionService.prefs(getContext());
+        JSObject r = new JSObject();
+        r.put("bt", p.getBoolean("autoBT", false));
+        r.put("mov", p.getBoolean("autoMov", false));
+        r.put("btMac", p.getString("btMac", ""));
+        r.put("btNombre", p.getString("btNombre", ""));
+        r.put("permisoBT", tieneBluetooth());
+        r.put("permisoMov", tieneMovimiento());
+        r.put("ubicacion", tieneFina() && tieneSegundoPlano());
+        return r;
+    }
+
+    @PluginMethod
+    public void autoEstado(PluginCall call) {
+        call.resolve(auto());
+    }
+
+    /** Los aparatos Bluetooth ya emparejados, para elegir cuál es el auto. */
+    @PluginMethod
+    public void dispositivosBluetooth(PluginCall call) {
+        if (!tieneBluetooth()) { requestPermissionForAlias("bluetooth", call, "trasBluetooth"); return; }
+        listarBluetooth(call);
+    }
+
+    @PermissionCallback
+    private void trasBluetooth(PluginCall call) {
+        if (!tieneBluetooth()) { call.reject("sin permiso de Bluetooth"); return; }
+        listarBluetooth(call);
+    }
+
+    private void listarBluetooth(PluginCall call) {
+        try {
+            android.bluetooth.BluetoothManager bm = (android.bluetooth.BluetoothManager) getContext().getSystemService(Context.BLUETOOTH_SERVICE);
+            android.bluetooth.BluetoothAdapter a = bm == null ? null : bm.getAdapter();
+            if (a == null) { call.reject("este celular no tiene Bluetooth"); return; }
+            JSArray lista = new JSArray();
+            for (android.bluetooth.BluetoothDevice d : a.getBondedDevices()) {
+                JSObject uno = new JSObject();
+                uno.put("mac", d.getAddress());
+                uno.put("nombre", d.getName() == null ? d.getAddress() : d.getName());
+                lista.put(uno);
+            }
+            JSObject r = new JSObject();
+            r.put("lista", lista);
+            r.put("prendido", a.isEnabled());
+            call.resolve(r);
+        } catch (SecurityException e) {
+            call.reject("sin permiso de Bluetooth");
+        }
+    }
+
+    /** Prende o apaga cada forma de encendido automático. Guarda la dirección y el código para poder arrancar solo. */
+    @PluginMethod
+    public void autoConfigurar(PluginCall call) {
+        boolean quiereMov = Boolean.TRUE.equals(call.getBoolean("mov", false));
+        if (quiereMov && !tieneMovimiento()) { requestPermissionForAlias("movimiento", call, "trasMovimiento"); return; }
+        guardarAuto(call);
+    }
+
+    @PermissionCallback
+    private void trasMovimiento(PluginCall call) {
+        guardarAuto(call);
+    }
+
+    private void guardarAuto(PluginCall call) {
+        SharedPreferences.Editor e = UbicacionService.prefs(getContext()).edit();
+        String url = call.getString("url");
+        String token = call.getString("token");
+        if (url != null && url.startsWith("https://") && token != null && !token.isEmpty()) e.putString("url", url).putString("token", token);
+        Boolean bt = call.getBoolean("bt");
+        Boolean mov = call.getBoolean("mov");
+        String mac = call.getString("mac");
+        if (mac != null) e.putString("btMac", mac).putString("btNombre", call.getString("nombre", mac)).remove("enBT");
+        if (bt != null) e.putBoolean("autoBT", bt && tieneBluetooth()).remove("enBT");
+        if (mov != null) e.putBoolean("autoMov", mov && tieneMovimiento()).remove("enMov");
+        e.remove("apagarEn").apply();
+        Auto.registrarMovimiento(getContext());
+        call.resolve(auto());
     }
 
     @PluginMethod
