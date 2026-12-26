@@ -201,10 +201,10 @@ body.en-pantalla .barra .titulo::before{display:none}
 .tipos-item{display:flex;align-items:center;gap:6px}
 .tipos-item i{width:12px;height:12px;border-radius:3px;flex:none}
 .tipos .t1{background:#257de0}.tipos .t2{background:#f47230}.tipos .t3{background:#00b894}
-.tipos .t4{background:#f2a600}.tipos .t5{background:#ee7fac}.tipos .t0{background:#8b95a5}
+.tipos .t4{background:#f2a600}.tipos .t5{background:#ee7fac}.tipos .t6{background:#008a17}.tipos .t0{background:#8b95a5}
 [data-tema="oscuro"] .tipos .t1{background:#338ced}[data-tema="oscuro"] .tipos .t2{background:#e76624}
 [data-tema="oscuro"] .tipos .t3{background:#00a888}[data-tema="oscuro"] .tipos .t4{background:#d28e05}
-[data-tema="oscuro"] .tipos .t5{background:#e24d8b}
+[data-tema="oscuro"] .tipos .t5{background:#e24d8b}[data-tema="oscuro"] .tipos .t6{background:#0aac23}
 .interruptor{display:flex;align-items:center;gap:14px;cursor:pointer;font-weight:600}
 .interruptor input{position:absolute;opacity:0;width:1px;height:1px}
 .interruptor .pista{flex:none;width:52px;height:30px;border-radius:15px;background:var(--tarjeta-2);border:1px solid var(--borde);position:relative;transition:background .15s}
@@ -1997,7 +1997,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   }
 
   // Barra de porcentajes por tipo de viaje (Semana y Día). Cada tipo tiene siempre su mismo color.
-  const COLOR_TIPO = { "Uber X": 1, "Essential": 2, "Comfort": 3, "UberXL": 4, "Black": 5 };
+  const COLOR_TIPO = { "Uber X": 1, "Essential": 2, "Comfort": 3, "UberXL": 4, "Black": 5, "Prioridad": 6 };
   function barraTipos(viajes, caja) {
     caja.replaceChildren(); caja.hidden = true;
     const hechos = viajes.filter((v) => !v.cancelado), n = new Map();

@@ -200,8 +200,8 @@
   }
 
   // Tipo de viaje como lo escribe Uber ("Essential · 6 min 14 seg · 3.29 km"). Vacío si no se reconoce.
-  var TIPOS = [[/uber ?xl\b/, "UberXL"], [/uber ?x\b/, "Uber X"], [/essential/, "Essential"], [/com(f|t)ort/, "Comfort"],
-               [/black/, "Black"], [/priority/, "Priority"], [/flash/, "Flash"], [/\bmoto\b/, "Moto"], [/\btaxi\b/, "Taxi"]];
+  var TIPOS = [[/priori(dad|ty)/, "Prioridad"], [/uber ?xl\b/, "UberXL"], [/uber ?x\b/, "Uber X"], [/essential/, "Essential"], [/com(f|t)ort/, "Comfort"],
+               [/black/, "Black"], [/flash/, "Flash"], [/\bmoto\b/, "Moto"], [/\btaxi\b/, "Taxi"]];
   function tipoDeViaje(antes) {
     for (var i = 0; i < TIPOS.length; i++) if (TIPOS[i][0].test(antes)) return TIPOS[i][1];
     return "";
