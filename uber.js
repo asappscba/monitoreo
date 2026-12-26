@@ -21,7 +21,7 @@
   var RE_DINERO = /ar[s$5]\s*((?:\d|l(?=[\d.,]))(?:[\d.,ol]|(?<=[.,]) )*(?: [0o]{2}\b)?)/;
   var RE_HORA = /\b([\dl]{1,2}):([\dilo]{2})\s*([ap])\s*\.?\s*n?m\b/;
   var RE_MINUTOS = /(\d[\dil|o]*|(?<![a-z])[il|][\dil|o]*)\s*min.{0,6}?(\d[\dil|o]*|(?<![a-z])[il|o][\dil|o]*|(?<=min)[il|])\s*se[a-z9]/;
-  var RE_KM = /(\d[\dil|o]*(?:[.,][\dil|o]+)?|(?<![a-z])[il|o][\dil|o]*[.,][\dil|o]+)\s*k(?:m|n|\b)/;
+  var RE_KM = /(\d[\dil|o]*(?:[.,][\dil|o]+)?|(?<![a-z])[il|o][\dil|o]*[.,][\dil|o]+|(?<![a-z])[il|][\dil|o]{2}(?=\s*km))\s*k(?:m|n|\b)/;
   // (en JavaScript \b no cuenta la é de "mié" ni la á de "sáb" como letra; en Android sí, por eso este final)
   var RE_DIA_SEMANA = /\b(lun|mar|mi[eé]|jue|vie|s[aá]b|dom)(?![\w\u00e0-\u00ff])/;
   var RE_RANGO_SEMANA = /(\d{1,2})\s*(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)\w*\.?\s*[-–—]/;
@@ -69,6 +69,8 @@
     }
     var d = digitos(s);
     if (d.length < 3) return null;
+    // a veces el punto se lee como una ele ("11l73" es 11.73): si así daría una velocidad imposible, era el punto
+    if (/^.+[il|].{2}$/.test(s) && segundos > 0 && (3600 * aNumero(d) / 100 / segundos) > 130) d = digitos(s.slice(0, -3)) + digitos(s.slice(-2));
     var n = aNumero(d);
     return n === null ? null : n / 100;
   }
