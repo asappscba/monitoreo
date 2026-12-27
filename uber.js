@@ -209,6 +209,41 @@
     return "";
   }
 
+  // ---------- lista de pagos de combustible (de la app del banco o billetera) ----------
+  // Renglones como "25/12 — Est Servicio Alaminos: $7.564". Se guarda solo el día y el monto.
+  var RE_PAGO_DIA = /^\W{0,3}(?:[oe]\s+)?([\dl]{1,2})\s*\/\s*([\dl]{1,2})(?![\d\/])/;
+  var RE_PAGO_PLATA = /(?:\$|(?:^|[\s:])s(?=\s?\d))\s*(\d[\d.,]*)/g;
+  function plataPago(s) {
+    s = s.replace(/[.,]+$/, "");
+    var dec = /[.,](\d{2})$/.exec(s);
+    var entero = soloDigitos(dec ? s.slice(0, -3) : s);
+    return entero ? Number(entero + (dec ? "." + dec[1] : "")) : 0;
+  }
+  function leerCargas(lineas, hoy) {
+    hoy = hoy || diaDeUber();
+    var rows = filas(lineas), cargas = [], cantidad = null, total = null, sinMonto = 0;
+    var junto = rows.join(" ");
+    var mc = /(\d{1,4})\s*pagos?\s*por\s*(?:\$|s)\s*(\d[\d.,]*\d)/.exec(junto);
+    if (mc) { cantidad = Number(mc[1]); total = plataPago(mc[2]); }
+    for (var i = 0; i < rows.length; i++) {
+      var m = RE_PAGO_DIA.exec(rows[i]);
+      if (!m) continue;
+      var f = fecha(parseInt(digitos(m[1]), 10), parseInt(digitos(m[2]), 10), hoy);
+      if (!f) continue;
+      var resto = rows[i].slice(m[0].length);
+      // un nombre largo puede dejar el monto en el renglón de abajo
+      if (resto.indexOf("$") < 0 && i + 1 < rows.length && !RE_PAGO_DIA.test(rows[i + 1])) resto += " " + rows[i + 1];
+      RE_PAGO_PLATA.lastIndex = 0;
+      var plata = null, x;
+      while ((x = RE_PAGO_PLATA.exec(resto))) plata = x;
+      var ars = plata ? plataPago(plata[1]) : 0;
+      if (!(ars > 0)) { if (/[a-z]{3}/.test(resto)) sinMonto++; continue; }
+      var lugar = resto.slice(0, plata.index).replace(/^[\s—–\-−_:·•.]+|[\s:—–\-]+$/g, "");
+      cargas.push({ dia: texto(f), ars: ars, lugar: lugar });
+    }
+    return { cargas: cargas, cantidad: cantidad, total: total, sinMonto: sinMonto };
+  }
+
   // ---------- lectura de viajes ----------
   function leer(lineas, hoy) {
     hoy = hoy || diaDeUber();
@@ -303,7 +338,7 @@
     };
   }
 
-  var UBER = { leer: leer, legible: legible, metricas: metricas, diaDeUber: diaDeUber, texto: texto, _filas: filas, _importe: importe, _distancia: distancia };
+  var UBER = { leerCargas: leerCargas, leer: leer, legible: legible, metricas: metricas, diaDeUber: diaDeUber, texto: texto, _filas: filas, _importe: importe, _distancia: distancia };
   if (typeof module !== "undefined" && module.exports) module.exports = UBER;
   raiz.UBER = UBER;
 })(typeof window !== "undefined" ? window : globalThis);
