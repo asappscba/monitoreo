@@ -222,7 +222,7 @@ body.en-pantalla .barra .titulo::before{display:none}
 
 /* ---------- Menú lateral ---------- */
 #velo{position:fixed;inset:0;z-index:1100;background:rgba(2,6,14,.6);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
-#cajon{position:fixed;top:0;bottom:0;left:0;width:max-content;max-width:min(84vw,330px);z-index:1200;background:var(--tarjeta);border-right:1px solid var(--borde);transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overflow:auto;box-shadow:var(--sombra)}
+#cajon{position:fixed;top:0;bottom:0;left:0;width:max-content;max-width:min(84vw,330px);z-index:1200;background:var(--tarjeta);border-right:1px solid var(--borde);border-radius:0 24px 24px 0;transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overflow:auto;box-shadow:var(--sombra)}
 #cajon.abierto{transform:none}
 @media (prefers-reduced-motion:reduce){#cajon{transition:none}}
 .cajon-cab{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;margin:14px 12px 8px;padding:14px;border-radius:16px;background:var(--tarjeta-2);border:1px solid var(--borde)}
