@@ -1,0 +1,43 @@
+# Copia la página (solo los archivos web) al hosting propio: https://asappscba.com/monitoreoqr/
+# Necesita los secretos FTP_SERVIDOR, FTP_USUARIO y FTP_CLAVE (la cuenta FTP tiene que entrar
+# directo a la carpeta monitoreoqr). Sin secretos no hace nada.
+name: Publicar en el hosting
+
+on:
+  push:
+    branches: [main]
+    paths: ['*.html', '*.js', '*.png', '*.webmanifest', '.github/workflows/hosting.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosting
+
+jobs:
+  subir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Subir por FTP con cifrado
+        env:
+          SERVIDOR: ${{ secrets.FTP_SERVIDOR }}
+          USUARIO: ${{ secrets.FTP_USUARIO }}
+          CLAVE: ${{ secrets.FTP_CLAVE }}
+        run: |
+          if [ -z "$SERVIDOR" ] || [ -z "$USUARIO" ] || [ -z "$CLAVE" ]; then
+            echo "::notice::Faltan los secretos FTP_SERVIDOR, FTP_USUARIO y FTP_CLAVE: no se sube nada."
+            exit 0
+          fi
+          shopt -s nullglob
+          # el orden importa: primero lo que las páginas usan, después las páginas y al final el service worker
+          sw=sw-chofer.js
+          lista=(*.png *.webmanifest)
+          for f in *.js; do [ "$f" != "$sw" ] && lista+=("$f"); done
+          lista+=(*.html "$sw")
+          for f in "${lista[@]}"; do
+            echo "Subiendo $f"
+            curl --silent --show-error --fail --ssl-reqd --retry 3 --user "$USUARIO:$CLAVE" -T "$f" "ftp://$SERVIDOR/$f"
+          done
+          echo "Listo: ${#lista[@]} archivos."
