@@ -378,6 +378,15 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 .uber-kpi b{font-size:18px}
 .uber-kpi.grande{grid-column:1 / -1}.uber-kpi.grande b{font-size:26px}
 .uber-cancel{color:var(--error)}
+.casilla-cargas{display:flex;align-items:center;gap:8px;font-size:13px;margin:8px 0}
+.casilla-cargas input{width:20px;height:20px;flex:none;margin:0}
+.carga-fila{display:grid;grid-template-columns:22px 42px 1fr auto 82px;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--borde);font-size:13px}
+.carga-fila input{width:20px;height:20px;margin:0}
+.carga-fila select{min-height:36px;padding:2px 4px;margin:0;font-size:13px;width:100%}
+.carga-fila .lugar{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.carga-fila small{display:block;color:var(--suave)}
+.carga-fila b{white-space:nowrap;text-align:right}
+.carga-fila.repetida{opacity:.55}
 #uberTexto{white-space:pre-wrap;font-size:12px;color:var(--suave);max-height:240px;overflow:auto}
 
 /* Cartel "Bajando la app": tapa todo para que no se toquen otros botones mientras se actualiza */
@@ -639,6 +648,17 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         </div>
         <p id="msgUberGuardar" class="msg" role="status"></p>
         <details style="margin-top:10px"><summary class="ayuda">Ver el texto que leyó</summary><button id="btnCopiarTexto" type="button" class="secundario" style="margin:8px 0">Copiar texto</button><p id="msgCopiar" class="msg" role="status"></p><pre id="uberTexto" style="-webkit-user-select:text;user-select:text"></pre></details>
+      </div>
+      <div id="cargasRevisar" class="tarjeta" hidden>
+        <span class="eyebrow">Revisá las cargas de combustible</span>
+        <p id="cargasResumen" class="ayuda"></p>
+        <label class="casilla-cargas"><input id="cargasSoloUber" type="checkbox"> Solo los días que ya tienen capturas de Uber</label>
+        <div id="cargasLista"></div>
+        <div class="fila" style="margin-top:12px">
+          <button id="btnCargasGuardar" type="button">Guardar cargas</button>
+          <button id="btnCargasDescartar" type="button" class="secundario">Descartar</button>
+        </div>
+        <p id="msgCargas" class="msg" role="status"></p>
       </div>
       <div id="uberSinDatos" class="tarjeta" hidden>
         <span class="eyebrow">Imágenes sin datos</span>
@@ -1713,10 +1733,20 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       const nuevas = r.imagenes.map((im) => UBER.leer(im.lineas));
       const tiene = (l) => l.viajes.length || l.incentivos.length || l.resumenes.length || (l.semanas || []).length;
       const utiles = nuevas.filter(tiene);
+      // imágenes que no son de Uber: ¿es una lista de pagos de combustible?
+      const pagos = r.imagenes.map((im, i) => tiene(nuevas[i]) ? null : UBER.leerCargas(im.lineas));
+      const esCargas = (i) => pagos[i] && pagos[i].cargas.length >= 2;
+      const listas = pagos.filter((p, i) => esCargas(i));
+      if (listas.length) await sumarCargas(listas);
       if ($("uberRevisar").hidden) uberSinDatos = [];
-      nuevas.forEach((l, i) => { if (!tiene(l)) uberSinDatos.push({ numero: i + 1, de: nuevas.length, miniatura: r.imagenes[i].miniatura, texto: UBER.legible(r.imagenes[i].lineas) }); });
+      nuevas.forEach((l, i) => { if (!tiene(l) && !esCargas(i)) uberSinDatos.push({ numero: i + 1, de: nuevas.length, miniatura: r.imagenes[i].miniatura, texto: UBER.legible(r.imagenes[i].lineas) }); });
       pintarSinDatos();
       if (!utiles.length) {
+        if (listas.length) {
+          mensaje("msgUber", "Encontré una lista de cargas de combustible. Revisala y tocá «Guardar cargas».", true);
+          $("cargasRevisar").scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
         mensaje("msgUber", "No encontré viajes ni resumen en " + (nuevas.length === 1 ? "esa captura" : "esas capturas") + ". Probá con el «Historial de ganancias» o el resumen del día.", false);
         $("uberSinDatos").scrollIntoView({ behavior: "smooth", block: "start" });
         return;
@@ -1734,6 +1764,98 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       mensaje("msgUber", falta ? "Para cargar capturas hace falta instalar la versión nueva de la app (descargar.html)." : "No pude leer la captura: " + ((e && e.message) || e), false);
     } finally { ocultarLeyendo(); $("btnUberCargar").disabled = false; }
   }
+  // ---- Cargas de combustible leídas de una imagen (lista de pagos) ----
+  // No se repiten: una carga con el mismo día y monto que otra ya guardada (o ya leída) no vuelve a entrar.
+  let cargasLeidas = [], cargasDicho = null, cargasSinMonto = 0;
+  const claveCarga = (dia, ars) => dia + "|" + Math.round(Number(ars) * 100);
+  async function sumarCargas(listas) {
+    if ($("cargasRevisar").hidden) { cargasLeidas = []; cargasDicho = null; cargasSinMonto = 0; $("cargasSoloUber").checked = false; }
+    const vistas = new Set(cargasLeidas.map((c) => claveCarga(c.dia, c.ars)));
+    listas.forEach((l) => {
+      if (l.cantidad) cargasDicho = { cantidad: l.cantidad, total: l.total };
+      cargasSinMonto += l.sinMonto;
+      l.cargas.forEach((c) => {
+        const k = claveCarga(c.dia, c.ars);
+        if (vistas.has(k)) return;
+        vistas.add(k);
+        // regla de Cristian: los montos redondos son nafta, el resto GNC
+        cargasLeidas.push({ dia: c.dia, ars: c.ars, lugar: c.lugar, tipo: c.ars % 1000 === 0 ? "Nafta" : "GNC", marcada: true });
+      });
+    });
+    cargasLeidas.sort((a, b) => b.dia.localeCompare(a.dia));
+    $("msgCargas").textContent = "";
+    $("cargasRevisar").hidden = false;
+    await cotejarCargas();
+  }
+  async function cotejarCargas() {
+    const dias = cargasLeidas.map((c) => c.dia).sort(), ini = dias[0], fin = dias[dias.length - 1];
+    const [g, v] = await Promise.all([sb.from("uber_cargas").select("dia,ars").gte("dia", ini).lte("dia", fin).range(0, 999), pedirViajes(ini, fin)]);
+    if (g.error || v.error) { pintarCargas(); mensaje("msgCargas", errorUber(g.error || v.error), false); $("btnCargasGuardar").disabled = true; return false; }
+    const ya = new Set(g.data.map((x) => claveCarga(x.dia, x.ars))), conUber = new Set(v.data.map((x) => x.dia));
+    cargasLeidas.forEach((c) => { c.repetida = ya.has(claveCarga(c.dia, c.ars)); c.conUber = conUber.has(c.dia); });
+    $("btnCargasGuardar").disabled = false;
+    pintarCargas();
+    return true;
+  }
+  function cargasParaGuardar() {
+    const solo = $("cargasSoloUber").checked;
+    return cargasLeidas.filter((c) => c.marcada && !c.repetida && (!solo || c.conUber));
+  }
+  const plataExacta = (n) => "$ " + Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 });
+  function pintarCargas() {
+    const caja = $("cargasLista"), solo = $("cargasSoloUber").checked;
+    caja.replaceChildren();
+    cargasLeidas.forEach((c) => {
+      const fuera = c.repetida || (solo && !c.conUber);
+      const fila = elem("div", "carga-fila" + (fuera ? " repetida" : ""));
+      const si = elem("input", ""); si.type = "checkbox"; si.checked = c.marcada && !fuera; si.disabled = fuera;
+      si.setAttribute("aria-label", "Cargar " + ddmm(c.dia) + " " + plataExacta(c.ars));
+      si.addEventListener("change", () => { c.marcada = si.checked; totalCargas(); });
+      const lugar = elem("span", "lugar", c.lugar);
+      if (c.repetida) lugar.append(elem("small", "", "ya estaba cargada"));
+      else if (!c.conUber) lugar.append(elem("small", "", "sin capturas de Uber"));
+      const tipo = elem("select", ""); tipo.disabled = fuera; tipo.setAttribute("aria-label", "Tipo");
+      ["GNC", "Nafta"].forEach((t) => { const o = elem("option", "", t); o.value = t; tipo.append(o); });
+      tipo.value = c.tipo;
+      tipo.addEventListener("change", () => { c.tipo = tipo.value; });
+      fila.append(si, elem("span", "", ddmm(c.dia)), lugar, elem("b", "", plataExacta(c.ars)), tipo);
+      caja.append(fila);
+    });
+    totalCargas();
+  }
+  function totalCargas() {
+    const suma = (l) => l.reduce((a, c) => a + Math.round(c.ars * 100), 0) / 100;
+    const nuevas = cargasParaGuardar(), repetidas = cargasLeidas.filter((c) => c.repetida).length;
+    let t = "Leí " + cargasLeidas.length + " pagos por " + plataExacta(suma(cargasLeidas)) + ".";
+    if (cargasDicho) {
+      t += cargasDicho.cantidad === cargasLeidas.length && Math.abs(cargasDicho.total - suma(cargasLeidas)) < 0.01
+        ? " Coincide con el total de la imagen."
+        : " ⚠ La imagen dice " + cargasDicho.cantidad + " pagos por " + plataExacta(cargasDicho.total) + ": revisá cuál falta o está mal.";
+    }
+    if (cargasSinMonto) t += " " + cargasSinMonto + " renglón(es) con fecha quedaron sin monto.";
+    if (repetidas) t += " " + repetidas + " ya estaban cargados y no se repiten.";
+    t += " Para guardar: " + nuevas.length + " por " + plataExacta(suma(nuevas)) + ".";
+    $("cargasResumen").textContent = t;
+  }
+  function cerrarCargas() { cargasLeidas = []; $("cargasRevisar").hidden = true; }
+  $("cargasSoloUber").addEventListener("change", pintarCargas);
+  $("btnCargasDescartar").addEventListener("click", () => { cerrarCargas(); $("msgUber").textContent = ""; });
+  $("btnCargasGuardar").addEventListener("click", async () => {
+    $("btnCargasGuardar").disabled = true;
+    try {
+      if (!(await cotejarCargas())) return;          // por si mientras tanto se cargó alguna a mano
+      const lista = cargasParaGuardar();
+      if (!lista.length) { mensaje("msgCargas", "No hay cargas nuevas para guardar.", false); return; }
+      const { error } = await sb.from("uber_cargas").insert(lista.map((c) => ({ chofer: usuario.id, dia: c.dia, tipo: c.tipo, ars: c.ars })));
+      if (error) { mensaje("msgCargas", errorUber(error), false); return; }
+      cerrarCargas();
+      mensaje("msgUber", "Guardé " + lista.length + " carga" + (lista.length === 1 ? "" : "s") + " de combustible.", true);
+      uberRef = lista[0].dia > hoyUber() ? hoyUber() : lista[0].dia;
+      $("pantalla_uber").scrollTop = 0;
+      cargarUberDias();
+    } finally { $("btnCargasGuardar").disabled = false; }
+  });
+
   // copiar lo que leyó el lector, para mandarlo cuando algo no se reconoce
   $("btnCopiarTexto").addEventListener("click", async () => {
     const texto = $("uberTexto").textContent;
