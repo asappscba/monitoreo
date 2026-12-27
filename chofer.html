@@ -222,10 +222,11 @@ body.en-pantalla .barra .titulo::before{display:none}
 
 /* ---------- Menú lateral ---------- */
 #velo{position:fixed;inset:0;z-index:1100;background:rgba(2,6,14,.6);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
-#cajon{position:fixed;top:0;bottom:0;left:0;width:min(84vw,330px);z-index:1200;background:var(--tarjeta);border-right:1px solid var(--borde);transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overflow:auto;box-shadow:var(--sombra)}
+#cajon{position:fixed;top:0;bottom:0;left:0;width:max-content;max-width:min(84vw,330px);z-index:1200;background:var(--tarjeta);border-right:1px solid var(--borde);transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overflow:auto;box-shadow:var(--sombra)}
 #cajon.abierto{transform:none}
 @media (prefers-reduced-motion:reduce){#cajon{transition:none}}
-.cajon-cab{display:flex;gap:14px;align-items:center;margin:14px 12px 8px;padding:14px;border-radius:16px;background:var(--tarjeta-2);border:1px solid var(--borde)}
+.cajon-cab{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;margin:14px 12px 8px;padding:14px;border-radius:16px;background:var(--tarjeta-2);border:1px solid var(--borde)}
+.cajon-cab>div:last-child{max-width:100%}
 .cajon-cab strong{display:block;line-height:1.25;font-size:16px}
 .cajon-cab small{display:block;color:var(--suave);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .insignia{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:2px 9px;border-radius:999px;background:var(--acento-suave);color:var(--acento);font-size:11.5px;font-weight:700}
