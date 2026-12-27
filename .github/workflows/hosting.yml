@@ -41,3 +41,10 @@ jobs:
             curl --silent --show-error --fail --ssl-reqd --retry 3 --user "$USUARIO:$CLAVE" -T "$f" "ftp://$SERVIDOR/$f"
           done
           echo "Listo: ${#lista[@]} archivos."
+      - name: Si falló, mostrar a qué nombres está el certificado del servidor
+        if: failure()
+        env:
+          SERVIDOR: ${{ secrets.FTP_SERVIDOR }}
+        run: |
+          echo | timeout 30 openssl s_client -connect "$SERVIDOR:21" -starttls ftp 2>/dev/null \
+            | openssl x509 -noout -subject -issuer -enddate -ext subjectAltName
