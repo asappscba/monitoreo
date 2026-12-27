@@ -662,11 +662,6 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
         </div>
         <p id="msgComb" class="msg" role="status"></p>
       </div>
-      <div class="uber-tabs" role="tablist">
-        <button id="uberTabMes" type="button" role="tab" aria-selected="true">Mes</button>
-        <button id="uberTabSemana" type="button" role="tab" aria-selected="false">Semana</button>
-        <button id="uberTabDia" type="button" role="tab" aria-selected="false">Día</button>
-      </div>
       <div class="uber-nav">
         <button id="uberAnt" type="button" class="secundario" aria-label="Anterior"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
         <b id="uberRango"></b>
@@ -1796,7 +1791,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     } finally { $("btnUberGuardar").disabled = false; }
   });
 
-  // ---- Vista como en Ubi Ubi: pestañas Mes / Semana / Día, flechas para ir al período anterior o siguiente ----
+  // ---- Vista como en Ubi Ubi: Mes → Semana → Día tocando el almanaque o la tabla, flechas para ir al período anterior o siguiente ----
   let uberVista = "mes", uberRef = null, uberToken = 0;   // uberRef: un día (AAAA-MM-DD) dentro de lo que se mira
   const aDate = (iso) => new Date(iso + "T00:00:00Z");
   const aIso = (d) => d.toISOString().slice(0, 10);
@@ -1818,14 +1813,13 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 
   function pintarNavegacion() {
     const hoy = hoyUber();
-    for (const [id, v] of [["uberTabMes", "mes"], ["uberTabSemana", "semana"], ["uberTabDia", "dia"]]) $(id).setAttribute("aria-selected", String(uberVista === v));
     if (uberVista === "dia") {
       const e = etiquetaDia(uberRef);
       $("uberRango").textContent = /^(Hoy|Ayer)$/.test(e) ? e + " · " + diaLindo(uberRef) : e;
       $("uberSig").disabled = uberRef >= hoy;
     } else if (uberVista === "semana") {
       const lun = lunesDe(uberRef), dom = sumaDias(lun, 6);
-      $("uberRango").textContent = ddmm(lun) + " al " + ddmm(dom);
+      $("uberRango").textContent = "Semana " + ddmm(lun) + " al " + ddmm(dom);
       $("uberSig").disabled = dom >= hoy;
     } else {
       $("uberRango").textContent = MESES_LARGOS[Number(uberRef.slice(5, 7)) - 1] + " " + uberRef.slice(0, 4);
@@ -2325,9 +2319,6 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     const c = camino(), v = c[c.length - 1];
     if (v !== uberVista) { uberVista = v; cargarUberDias(); }
   });
-  $("uberTabDia").addEventListener("click", () => verVista("dia"));
-  $("uberTabSemana").addEventListener("click", () => verVista("semana"));
-  $("uberTabMes").addEventListener("click", () => verVista("mes"));
   $("uberAnt").addEventListener("click", () => irUber(-1));
   $("uberSig").addEventListener("click", () => irUber(1));
 
