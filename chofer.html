@@ -149,6 +149,10 @@ body.en-pantalla .barra .titulo::before{display:none}
 .chip .punto{width:9px;height:9px;border-radius:50%;flex:none;background:var(--suave)}
 .chip .ok .punto{background:var(--acento);box-shadow:0 0 0 3px var(--acento-suave)}
 .chip .mal .punto{background:var(--error)}
+.chip #chipRec{margin-top:3px}
+.chip #chipRec[hidden]{display:none}
+.chip #chipRec.ok b{color:var(--acento)}
+.chip #chipRec.mal b{color:var(--error)}
 .chip #chipVisto{margin-top:3px;padding-left:17px;color:var(--suave)}
 .chip #chipVisto.mira{color:var(--acento);font-weight:700}
 #botonesMapa{position:absolute;right:12px;top:calc(var(--alto-barra) + env(safe-area-inset-top) + 8px);z-index:900;display:flex;flex-direction:column;gap:8px}
@@ -504,6 +508,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     <div class="chip" aria-live="polite">
       <div id="chipUbi" class="linea mal"><span class="punto" aria-hidden="true"></span><span id="chipUbiTexto">Buscando…</span></div>
       <div id="chipVisto" hidden></div>
+      <div id="chipRec" class="linea mal" hidden><span class="punto" aria-hidden="true"></span><span>Registro de recorrido: <b id="chipRecEstado">NO ACTIVO</b></span></div>
     </div>
 
     <div class="controles" aria-label="Controles de la central de monitoreo">
@@ -2458,8 +2463,16 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     $("versionPanel").textContent = t;
   }
 
+  // Aviso en el mapa: los recorridos se graban solo mientras el servicio de la app está andando
+  function pintarRec(activo) {
+    $("chipRec").hidden = false;
+    $("chipRec").className = "linea " + (activo ? "ok" : "mal");
+    $("chipRecEstado").textContent = activo ? "ACTIVO" : "NO ACTIVO";
+  }
+
   function pintarApp(i) {
     pintarVersion(i);
+    pintarRec(!!(i.activo && i.corriendo && i.fina));
     const e = $("estadoApp");
     let texto, clase = "";
     if (!i.activo) {
@@ -2686,7 +2699,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     const u = ubic(); if (!u) return;
     try { await u.ajustes(); } catch (e) { mensaje("msgApp", "No se pudo abrir esa pantalla.", false); }
   });
-  setInterval(() => { if (!$("pantalla_traccar").hidden) refrescarApp(); }, 5000);
+  setInterval(() => { if (usuario && document.visibilityState === "visible") refrescarApp(); }, 5000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && usuario) refrescarApp(); });
   pintarVersion(null);
 
   // ---------- Conectar Traccar ----------
