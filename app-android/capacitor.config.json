@@ -3,9 +3,9 @@
   "appName": "TRACKING SYSTEM",
   "webDir": "www",
   "server": {
-    "url": "https://asappscba.github.io/monitoreo/chofer.html",
+    "url": "https://asappscba.com/monitoreoqr/chofer.html",
     "allowNavigation": [
-      "asappscba.github.io",
+      "asappscba.com",
       "*.supabase.co"
     ],
     "androidScheme": "https"
