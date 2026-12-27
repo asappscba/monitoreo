@@ -405,7 +405,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     clearInterval(relojVerif);
     clearInterval(relojCuenta);
     relojVerif = null;
-    const direccion = location.origin + location.pathname + (CHOFER ? "?c=" + CHOFER : "");
+    const direccion = CONFIG.URL_PUBLICA + (CHOFER ? "?c=" + CHOFER : "");
     $("direccion").textContent = direccion;
     if (window.qrcode) {
       const qr = qrcode(0, "M");

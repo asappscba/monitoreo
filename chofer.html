@@ -1462,9 +1462,9 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
   });
 
   // ---------- Mi QR ----------
+  // El QR siempre lleva el dominio propio, se abra el panel desde donde se abra
   function direccionPasajero() {
-    const carpeta = location.pathname.replace(/[^/]*$/, "");
-    return location.origin + carpeta + "?c=" + usuario.id;
+    return CONFIG.URL_PUBLICA + "?c=" + usuario.id;
   }
 
   function dibujarQR(contenedor, texto) {
@@ -1557,7 +1557,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
     const dir = direccionPasajero();
     $("direccion").textContent = dir;
     // La prueba siempre arranca de cero (#reiniciar) y la página del pasajero muestra "Volver al panel" (prueba=1)
-    $("btnProbar").href = dir + (dir.includes("?") ? "&" : "?") + "prueba=1#reiniciar";
+    // La prueba se abre en este mismo sitio (no en CONFIG.URL_PUBLICA), así encuentra la sesión y muestra "Volver al panel"
+    $("btnProbar").href = location.pathname.replace(/[^/]*$/, "") + "?c=" + usuario.id + "&prueba=1#reiniciar";
     dibujarQR($("codigo"), dir);
     dibujarQR($("hojaCodigo"), dir);
     $("minutos").value = perfil.minutos;
