@@ -275,7 +275,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 #estadoTraccar{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--tarjeta-2);border:1px solid var(--borde)}
 #estadoTraccar::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--suave);flex:none}
 #estadoTraccar.ok{color:var(--acento)}
-#estadoApp{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--tarjeta-2);border:1px solid var(--borde)}
+#estadoApp{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;overflow-wrap:anywhere;margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--tarjeta-2);border:1px solid var(--borde)}
 #estadoApp::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--suave);flex:none}
 #estadoApp.ok{color:var(--acento)}
 #estadoApp.ok::before{background:var(--acento)}
@@ -2489,7 +2489,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       texto = "No está andando. Tocá Activar ubicación de nuevo.";
       clase = "mal";
     } else if (i.ultimoCodigo === -1) {
-      texto = "Activa, pero sin internet: reintenta sola.";
+      texto = "Activa, pero sin internet: reintenta sola." + (i.ultimoError ? " Motivo: " + i.ultimoError : "");
       clase = "mal";
     } else if (i.ultimoCodigo >= 300 || (i.ultimoCodigo > 0 && i.ultimoCodigo < 200)) {
       texto = "Activa, pero el servidor contestó un error (" + i.ultimoCodigo + "). Probá «Renovar código de seguridad» más abajo, o avisame.";

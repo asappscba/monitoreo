@@ -97,6 +97,7 @@ public class UbicacionPlugin extends Plugin {
         r.put("corriendo", UbicacionService.corriendo);
         r.put("ultimoEnvio", p.getLong("ultimoEnvio", 0));
         r.put("ultimoCodigo", p.getInt("ultimoCodigo", 0));
+        r.put("ultimoError", p.getString("ultimoError", ""));
         r.put("fina", tieneFina());
         r.put("segundoPlano", tieneSegundoPlano());
         r.put("avisos", tieneAvisos());
