@@ -27,7 +27,7 @@ register_shutdown_function(function () {
         echo 'puente: ' . strtok($e['message'], "\n");
     }
 });
-if (!function_exists('curl_init')) cortar(500, 'puente: el hosting no tiene activada la extension curl de PHP ' . PHP_VERSION);
+if (!ini_get('allow_url_fopen')) cortar(500, 'puente: el hosting no deja salir desde PHP (allow_url_fopen apagado)');
 
 $metodo = $_SERVER['REQUEST_METHOD'];
 if (!in_array($metodo, ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE'], true)) cortar(405, 'metodo no permitido');
@@ -51,7 +51,7 @@ if (isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) $recibidos['authorization'] 
 if (function_exists('getallheaders')) {
     foreach (getallheaders() as $k => $v) $recibidos[strtolower($k)] = $v;
 }
-$envio = ['Expect:'];
+$envio = ['Connection: close'];
 foreach ($pasan as $n) {
     if (isset($recibidos[$n]) && $recibidos[$n] !== '') $envio[] = $n . ': ' . str_replace(["\r", "\n"], '', $recibidos[$n]);
 }
@@ -59,27 +59,28 @@ foreach ($pasan as $n) {
 $cuerpo = file_get_contents('php://input', false, null, 0, 5000001);
 if (strlen($cuerpo) > 5000000) cortar(413, 'demasiado grande');
 
-$respuesta = [];
-$c = curl_init($url);
-curl_setopt_array($c, [
-    CURLOPT_CUSTOMREQUEST => $metodo,
-    CURLOPT_HTTPHEADER => $envio,
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_FOLLOWLOCATION => false,
-    CURLOPT_CONNECTTIMEOUT => 8,
-    CURLOPT_TIMEOUT => 25,
-    CURLOPT_NOBODY => $metodo === 'HEAD',
-    CURLOPT_HEADERFUNCTION => function ($c, $linea) use (&$respuesta) {
-        $p = explode(':', $linea, 2);
-        if (count($p) === 2) $respuesta[strtolower(trim($p[0]))] = trim($p[1]);
-        return strlen($linea);
-    },
-]);
-if ($cuerpo !== '') curl_setopt($c, CURLOPT_POSTFIELDS, $cuerpo);
-$texto = curl_exec($c);
-if ($texto === false) cortar(502, 'el puente no llega a Supabase');
+// Se usa el acceso a direcciones propio de PHP (el hosting tiene bloqueado curl_exec)
+$contexto = stream_context_create(['http' => [
+    'method' => $metodo,
+    'header' => implode("\r\n", $envio),
+    'content' => $cuerpo,
+    'protocol_version' => 1.1,
+    'follow_location' => 0,
+    'ignore_errors' => true,     // los errores de Supabase (401, 400…) se devuelven tal cual
+    'timeout' => 25,
+]]);
+$texto = @file_get_contents($url, false, $contexto);
+if ($texto === false || empty($http_response_header)) cortar(502, 'el puente no llega a Supabase');
 
-http_response_code(curl_getinfo($c, CURLINFO_RESPONSE_CODE));
+$estado = 502;
+$respuesta = [];
+foreach ($http_response_header as $linea) {
+    if (preg_match('#^HTTP/\S+\s+(\d{3})#', $linea, $m)) { $estado = (int) $m[1]; continue; }
+    $p = explode(':', $linea, 2);
+    if (count($p) === 2) $respuesta[strtolower(trim($p[0]))] = trim($p[1]);
+}
+
+http_response_code($estado);
 foreach (['content-type', 'content-range', 'preference-applied', 'location', 'x-supabase-api-version'] as $n) {
     if (isset($respuesta[$n])) header($n . ': ' . $respuesta[$n]);
 }
