@@ -6,7 +6,7 @@ name: Publicar en el hosting
 on:
   push:
     branches: [main]
-    paths: ['*.html', '*.js', '*.php', '*.png', '*.webmanifest', '.github/workflows/hosting.yml']
+    paths: ['.htaccess', '*.html', '*.js', '*.php', '*.png', '*.webmanifest', '.github/workflows/hosting.yml']
   workflow_dispatch:
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
           shopt -s nullglob
           # el orden importa: primero lo que las páginas usan, después las páginas y al final el service worker
           sw=sw-chofer.js
-          lista=(*.png *.webmanifest *.php)
+          lista=(.htaccess *.png *.webmanifest *.php)
           for f in *.js; do [ "$f" != "$sw" ] && lista+=("$f"); done
           lista+=(*.html "$sw")
           for f in "${lista[@]}"; do
