@@ -1,6 +1,1 @@
-# Solo para esta carpeta del hosting (asappscba.com/monitoreoqr): usar PHP 8.3,
-# que es la versión en la que el hosting deja activado curl_exec (lo necesita puente.php).
-# No cambia la versión de PHP del resto del dominio.
-<IfModule mime_module>
-  AddHandler application/x-httpd-ea-php83 .php
-</IfModule>
+# Sin ajustes propios: la version de PHP se elige en cPanel > MultiPHP Manager (hoy 8.3).
