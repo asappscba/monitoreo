@@ -18,6 +18,17 @@ function cortar($codigo, $texto) {
     exit;
 }
 
+// Si algo del hosting falla, decir qué (solo el mensaje de PHP, nunca datos del pedido)
+ini_set('display_errors', '0');
+register_shutdown_function(function () {
+    $e = error_get_last();
+    if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        http_response_code(500);
+        echo 'puente: ' . strtok($e['message'], "\n");
+    }
+});
+if (!function_exists('curl_init')) cortar(500, 'puente: el hosting no tiene activada la extension curl de PHP ' . PHP_VERSION);
+
 $metodo = $_SERVER['REQUEST_METHOD'];
 if (!in_array($metodo, ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE'], true)) cortar(405, 'metodo no permitido');
 
