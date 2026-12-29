@@ -29,7 +29,8 @@ register_shutdown_function(function () {
 });
 header('X-Puente-PHP: ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
 $conCurl = function_exists('curl_exec');
-if (!$conCurl && !ini_get('allow_url_fopen')) cortar(500, 'puente: PHP ' . PHP_VERSION . ' del hosting no deja salir (curl_exec y allow_url_fopen apagados)');
+$conSocket = function_exists('fsockopen');
+if (!$conCurl && !$conSocket && !ini_get('allow_url_fopen')) cortar(500, 'puente: PHP ' . PHP_VERSION . ' del hosting no deja salir (curl_exec, fsockopen y allow_url_fopen apagados)');
 
 $metodo = $_SERVER['REQUEST_METHOD'];
 if (!in_array($metodo, ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE'], true)) cortar(405, 'metodo no permitido');
@@ -39,6 +40,7 @@ if (!preg_match('#^/(rest/v1/|auth/v1/|functions/v1/ubicacion$)[A-Za-z0-9_\-./]*
     cortar(404, 'no existe');
 }
 $consulta = isset($_SERVER['QUERY_STRING']) ? $_SERVER['QUERY_STRING'] : '';
+if (preg_match('#[\\s\\x00-\\x1f]#', $consulta)) cortar(400, 'pedido raro');
 $url = $destino . $ruta . ($consulta !== '' ? '?' . $consulta : '');
 
 // Encabezados que necesita Supabase. "Authorization" algunos servidores lo esconden en otra variable.
@@ -84,6 +86,27 @@ if ($conCurl) {
     if ($cuerpo !== '') curl_setopt($c, CURLOPT_POSTFIELDS, $cuerpo);
     $texto = curl_exec($c);
     if ($texto === false) cortar(502, 'el puente no llega a Supabase');
+} elseif ($conSocket) {
+    // El soporte del hosting indica que en PHP 8.3 está habilitado fsockopen. Se habla HTTP 1.0 (sin partes "chunked")
+    // y el certificado de Supabase se verifica igual que con curl.
+    $host = parse_url($destino, PHP_URL_HOST);
+    $f = @fsockopen('ssl://' . $host, 443, $numero, $error, 8);
+    if (!$f) cortar(502, 'el puente no llega a Supabase');
+    stream_set_timeout($f, 25);
+    $pedido = $metodo . ' ' . $ruta . ($consulta !== '' ? '?' . $consulta : '') . " HTTP/1.0\r\nHost: " . $host . "\r\n"
+        . implode("\r\n", $envio) . "\r\n"
+        . ($cuerpo !== '' || in_array($metodo, ['POST', 'PATCH', 'PUT'], true) ? 'Content-Length: ' . strlen($cuerpo) . "\r\n" : '')
+        . "\r\n" . $cuerpo;
+    for ($mandado = 0; $mandado < strlen($pedido); $mandado += $n) {
+        $n = fwrite($f, substr($pedido, $mandado));
+        if (!$n) cortar(502, 'el puente no llega a Supabase');
+    }
+    $todo = stream_get_contents($f);
+    fclose($f);
+    $corte = $todo === false ? false : strpos($todo, "\r\n\r\n");
+    if ($corte === false) cortar(502, 'el puente no llega a Supabase');
+    foreach (explode("\r\n", substr($todo, 0, $corte)) as $linea) $anotar($linea);
+    $texto = (string) substr($todo, $corte + 4);
 } else {
     $contexto = stream_context_create(['http' => [
         'method' => $metodo,
