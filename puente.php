@@ -27,7 +27,9 @@ register_shutdown_function(function () {
         echo 'puente: ' . strtok($e['message'], "\n");
     }
 });
-if (!ini_get('allow_url_fopen')) cortar(500, 'puente: el hosting no deja salir desde PHP (allow_url_fopen apagado)');
+header('X-Puente-PHP: ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION);
+$conCurl = function_exists('curl_exec');
+if (!$conCurl && !ini_get('allow_url_fopen')) cortar(500, 'puente: PHP ' . PHP_VERSION . ' del hosting no deja salir (curl_exec y allow_url_fopen apagados)');
 
 $metodo = $_SERVER['REQUEST_METHOD'];
 if (!in_array($metodo, ['GET', 'HEAD', 'POST', 'PATCH', 'PUT', 'DELETE'], true)) cortar(405, 'metodo no permitido');
@@ -59,25 +61,42 @@ foreach ($pasan as $n) {
 $cuerpo = file_get_contents('php://input', false, null, 0, 5000001);
 if (strlen($cuerpo) > 5000000) cortar(413, 'demasiado grande');
 
-// Se usa el acceso a direcciones propio de PHP (el hosting tiene bloqueado curl_exec)
-$contexto = stream_context_create(['http' => [
-    'method' => $metodo,
-    'header' => implode("\r\n", $envio),
-    'content' => $cuerpo,
-    'protocol_version' => 1.1,
-    'follow_location' => 0,
-    'ignore_errors' => true,     // los errores de Supabase (401, 400…) se devuelven tal cual
-    'timeout' => 25,
-]]);
-$texto = @file_get_contents($url, false, $contexto);
-if ($texto === false || empty($http_response_header)) cortar(502, 'el puente no llega a Supabase');
-
 $estado = 502;
 $respuesta = [];
-foreach ($http_response_header as $linea) {
-    if (preg_match('#^HTTP/\S+\s+(\d{3})#', $linea, $m)) { $estado = (int) $m[1]; continue; }
+$anotar = function ($linea) use (&$estado, &$respuesta) {
+    if (preg_match('#^HTTP/\S+\s+(\d{3})#', $linea, $m)) { $estado = (int) $m[1]; return; }
     $p = explode(':', $linea, 2);
     if (count($p) === 2) $respuesta[strtolower(trim($p[0]))] = trim($p[1]);
+};
+
+if ($conCurl) {
+    $c = curl_init($url);
+    curl_setopt_array($c, [
+        CURLOPT_CUSTOMREQUEST => $metodo,
+        CURLOPT_HTTPHEADER => $envio,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT => 25,
+        CURLOPT_NOBODY => $metodo === 'HEAD',
+        CURLOPT_HEADERFUNCTION => function ($c, $linea) use ($anotar) { $anotar($linea); return strlen($linea); },
+    ]);
+    if ($cuerpo !== '') curl_setopt($c, CURLOPT_POSTFIELDS, $cuerpo);
+    $texto = curl_exec($c);
+    if ($texto === false) cortar(502, 'el puente no llega a Supabase');
+} else {
+    $contexto = stream_context_create(['http' => [
+        'method' => $metodo,
+        'header' => implode("\r\n", $envio),
+        'content' => $cuerpo,
+        'protocol_version' => 1.1,
+        'follow_location' => 0,
+        'ignore_errors' => true,     // los errores de Supabase (401, 400…) se devuelven tal cual
+        'timeout' => 25,
+    ]]);
+    $texto = @file_get_contents($url, false, $contexto);
+    if ($texto === false || empty($http_response_header)) cortar(502, 'el puente no llega a Supabase');
+    foreach ($http_response_header as $linea) $anotar($linea);
 }
 
 http_response_code($estado);
