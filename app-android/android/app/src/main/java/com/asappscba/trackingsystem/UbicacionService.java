@@ -20,6 +20,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.util.Calendar;
@@ -196,7 +197,10 @@ public class UbicacionService extends Service implements LocationListener {
         final String token = p.getString("token", "");
         if (!base.startsWith("https://") || token.isEmpty()) return;
         envios.execute(() -> {
+            // Si los envíos se atrasaron (red caída), los puntos viejos ya no sirven: no se hace cola con ellos
+            if (System.currentTimeMillis() - l.getTime() > 60_000) return;
             int codigo = -1;
+            String motivo = "";
             HttpURLConnection c = null;
             try {
                 String dir = base + "?id=" + URLEncoder.encode(token, "UTF-8")
@@ -211,13 +215,30 @@ public class UbicacionService extends Service implements LocationListener {
                 codigo = c.getResponseCode();
             } catch (Exception e) {
                 codigo = -1; // sin internet o sin respuesta: la próxima lectura lo vuelve a intentar
+                motivo = motivoDe(e, base, token);
             } finally {
                 if (c != null) c.disconnect();
             }
-            SharedPreferences.Editor ed = p.edit().putInt("ultimoCodigo", codigo);
+            SharedPreferences.Editor ed = p.edit().putInt("ultimoCodigo", codigo).putString("ultimoError", motivo);
             if (codigo >= 200 && codigo < 300) ed.putLong("ultimoEnvio", System.currentTimeMillis());
             ed.apply();
         });
+    }
+
+    /** Para mostrar en el panel por qué falló: tipo de error, mensaje y a qué direcciones resuelve el servidor. */
+    private static String motivoDe(Exception e, String base, String token) {
+        String texto = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+        texto = texto.replace(token, "…").replaceAll("\\?\\S*", "");     // nunca mostrar el código secreto
+        StringBuilder direcciones = new StringBuilder();
+        try {
+            for (InetAddress a : InetAddress.getAllByName(new URL(base).getHost())) {
+                if (direcciones.length() > 0) direcciones.append(", ");
+                direcciones.append(a.getHostAddress());
+            }
+        } catch (Exception x) {
+            direcciones.append("no se pudo averiguar");
+        }
+        return texto + " · direcciones: " + direcciones;
     }
 
     @Override public void onProviderEnabled(String proveedor) { escuchar(); }
