@@ -98,6 +98,7 @@ public class UbicacionPlugin extends Plugin {
         r.put("ultimoEnvio", p.getLong("ultimoEnvio", 0));
         r.put("ultimoCodigo", p.getInt("ultimoCodigo", 0));
         r.put("ultimoError", p.getString("ultimoError", ""));
+        r.put("viaPuente", p.getBoolean("viaPuente", false));
         r.put("fina", tieneFina());
         r.put("segundoPlano", tieneSegundoPlano());
         r.put("avisos", tieneAvisos());
