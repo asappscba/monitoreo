@@ -920,6 +920,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="conexion.js"></script>
 <script src="mapa.js"></script>
 <script src="uber.js"></script>
 <script src="recorridos.js"></script>
@@ -2498,7 +2499,8 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       texto = "Activa · esperando la primera ubicación…";
       clase = "ok";
     } else {
-      texto = "Activa · último envío " + new Date(i.ultimoEnvio).toLocaleTimeString("es-AR", { hour12: false });
+      texto = "Activa · último envío " + new Date(i.ultimoEnvio).toLocaleTimeString("es-AR", { hour12: false })
+        + (i.viaPuente ? " (por tu dominio)" : "");
       clase = "ok";
     }
     e.textContent = texto;
@@ -3025,7 +3027,7 @@ ol.pasos li:not(:last-child)::after{content:"";position:absolute;left:13.5px;top
       mostrarVista("vistaSinConfig");
       return;
     }
-    sb = window.supabase.createClient(url, clave);
+    sb = window.supabase.createClient(url, clave, { global: { fetch: CONEXION.fetch } });
     const recuperando = /type=recovery/.test(location.hash);
 
     sb.auth.onAuthStateChange((evento) => {

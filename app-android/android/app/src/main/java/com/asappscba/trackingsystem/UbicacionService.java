@@ -19,6 +19,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.URL;
@@ -39,6 +40,9 @@ public class UbicacionService extends Service implements LocationListener {
     static final String CANAL = "ubicacion_auto";
     static final int ID_AVISO = 4101;
     static final long CADA_MS = 10_000;
+    private static final String PUENTE = "https://asappscba.com/monitoreoqr/puente.php/functions/v1/ubicacion";
+    private static final long PUENTE_MS = 5 * 60_000;
+    private static volatile long puenteHasta = 0;
 
     /** Para que el panel sepa si el servicio está andando. */
     static volatile boolean corriendo = false;
@@ -201,28 +205,53 @@ public class UbicacionService extends Service implements LocationListener {
             if (System.currentTimeMillis() - l.getTime() > 60_000) return;
             int codigo = -1;
             String motivo = "";
-            HttpURLConnection c = null;
+            boolean viaPuente = System.currentTimeMillis() < puenteHasta;
             try {
-                String dir = base + "?id=" + URLEncoder.encode(token, "UTF-8")
+                String datos = "id=" + URLEncoder.encode(token, "UTF-8")
                         + "&lat=" + String.format(Locale.US, "%.7f", l.getLatitude())
                         + "&lon=" + String.format(Locale.US, "%.7f", l.getLongitude())
                         + "&accuracy=" + String.format(Locale.US, "%.0f", l.hasAccuracy() ? l.getAccuracy() : 0f)
                         + "&timestamp=" + (l.getTime() / 1000);
-                c = (HttpURLConnection) new URL(dir).openConnection();
-                c.setConnectTimeout(10_000);
-                c.setReadTimeout(10_000);
-                c.setRequestMethod("GET");
-                codigo = c.getResponseCode();
+                try {
+                    codigo = mandar(base, datos, viaPuente);
+                } catch (Exception primero) {
+                    // La red no llega por ese camino (ej. Personal no llega a Supabase): se prueba el otro
+                    motivo = motivoDe(primero, base, token);
+                    codigo = mandar(base, datos, !viaPuente);
+                    viaPuente = !viaPuente;
+                    puenteHasta = viaPuente ? System.currentTimeMillis() + PUENTE_MS : 0L;
+                    motivo = "";
+                }
             } catch (Exception e) {
                 codigo = -1; // sin internet o sin respuesta: la próxima lectura lo vuelve a intentar
-                motivo = motivoDe(e, base, token);
-            } finally {
-                if (c != null) c.disconnect();
+                if (motivo.isEmpty()) motivo = motivoDe(e, base, token);
             }
             SharedPreferences.Editor ed = p.edit().putInt("ultimoCodigo", codigo).putString("ultimoError", motivo);
-            if (codigo >= 200 && codigo < 300) ed.putLong("ultimoEnvio", System.currentTimeMillis());
+            if (codigo >= 200 && codigo < 300) ed.putLong("ultimoEnvio", System.currentTimeMillis()).putBoolean("viaPuente", viaPuente);
             ed.apply();
         });
+    }
+
+    /** Manda la posición directo a Supabase o por el puente del dominio propio (por POST: así el código no queda en la dirección). */
+    private static int mandar(String base, String datos, boolean porPuente) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(porPuente ? PUENTE : base + "?" + datos).openConnection();
+        try {
+            c.setConnectTimeout(10_000);
+            c.setReadTimeout(porPuente ? 30_000 : 10_000);
+            if (porPuente) {
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                try (OutputStream salida = c.getOutputStream()) {
+                    salida.write(datos.getBytes("UTF-8"));
+                }
+            } else {
+                c.setRequestMethod("GET");
+            }
+            return c.getResponseCode();
+        } finally {
+            c.disconnect();
+        }
     }
 
     /** Para mostrar en el panel por qué falló: tipo de error, mensaje y a qué direcciones resuelve el servidor. */

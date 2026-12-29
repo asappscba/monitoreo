@@ -4,10 +4,10 @@
 // pasa por acá. Si cambiás algo y no lo ves en el celular, subí
 // el número de VERSION y volvé a subir este archivo.
 // ================================================================
-const VERSION = "chofer-v59";
+const VERSION = "chofer-v60";
 const BASICOS = [
   "chofer.html",
-  "config.js",
+  "config.js", "conexion.js",
   "mapa.js",
   "uber.js", "recorridos.js",
   "manifest.webmanifest",
@@ -33,6 +33,7 @@ self.addEventListener("fetch", (e) => {
   const pedido = e.request;
   if (pedido.method !== "GET") return;
   const url = new URL(pedido.url);
+  if (url.pathname.includes("/puente.php")) return;   // va a Supabase: pasa directo y nunca se guarda
 
   // Las librerías de afuera: primero lo guardado (no cambian)
   if (LIBRERIAS.includes(url.hostname)) {

@@ -199,6 +199,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
+<script src="conexion.js"></script>
 <script src="mapa.js"></script>
 <script>
 {
@@ -227,7 +228,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
     if (sb) return sb;
     const url = CONFIG.SUPABASE_URL || "", clave = CONFIG.SUPABASE_KEY || "";
     if (!window.supabase || !url.startsWith("https://") || !clave || clave.includes("PEGAR")) return null;
-    sb = window.supabase.createClient(url, clave, { auth: { persistSession: false, autoRefreshToken: false } });
+    sb = window.supabase.createClient(url, clave, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: CONEXION.fetch } });
     return sb;
   }
 
